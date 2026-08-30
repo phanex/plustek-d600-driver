@@ -1,0 +1,16 @@
+[Unit]
+Description=WebFX Scan Server
+After=network.target
+
+
+[Service]
+#ExecStart=/opt/apps/com.plustek.linuxaction/files/webfxscand/bin/webfxscand"
+ExecStart=/opt/apps/com.plustek.linuxaction/files/webfxscand/bin/rund
+ExecReload=/bin/killall -9 webfxscand;/opt/apps/com.plustek.linuxaction/files/webfxscand/bin/rund
+ExecStop=/bin/killall -9 webfxscand
+KillMode=control-group
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

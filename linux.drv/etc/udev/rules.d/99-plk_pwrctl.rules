@@ -1,0 +1,147 @@
+# 0x07b3, 0x1000,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1000/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1000'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1000/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1000'"
+
+# 0x07b3, 0x1404,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1404/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1404'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1404/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1404'"
+
+# 0x07b3, 0x140b,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/140b/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '140b'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/140b/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '140b'"
+
+# 0x07b3, 0x140c,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/140c/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '140c'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/140c/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '140c'"
+
+# 0x07b3, 0x1411,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1411/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1411'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1411/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1411'"
+
+# 0x07b3, 0x1425,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1425/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1425'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1425/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1425'"
+
+# 0x07b3, 0x1802,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1802/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1802'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1802/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1802'"
+
+# 0x07b3, 0x1426,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1426/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1426'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1426/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1426'"
+
+# 0x07b3, 0x1434,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1434/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1434'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1434/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1434'"
+
+# 0x07b3, 0x1400,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1400/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1400'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1400/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1400'"
+
+# 0x07b3, 0x1813,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1813/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1813'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1813/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1813'"
+	
+# 0x07b3, 0x141f,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/141f/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '141f'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/141f/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '141f'"
+
+# 0x07b3, 0x1807,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1807/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1807'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1807/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1807'"
+
+# 0x07b3, 0x1818,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1818/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1818'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1818/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1818'"
+
+# 0x07b3, 0x1435,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1435/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1435'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1435/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1435'"
+
+# 0x07b3, 0x143e,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/143e/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '143e'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/143e/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '143e'"
+
+# 0x07b3, 0x181b,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/181b/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '181b'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/181b/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '181b'"
+
+# 0x07b3, 0x143c,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/143c/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '143c'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/143c/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '143c'"
+
+# 0x07b3, 0x143b,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/143b/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '143b'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/143b/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '143b'"
+
+# 0x07b3, 0x1416,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1416/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1416'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1416/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1416'"
+
+# 0x33e1, 0x14d0,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/14d0/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '33e1' '14d0'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/14d0/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '33e1' '14d0'"
+
+# 0x07b3, 0x1801,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1801/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1801'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1801/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1801'"
+
+# 0x07b3, 0x1814,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1814/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1814'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1814/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1814'"
+
+# 0x32ec, 0x00e1,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="32ec/e1/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '32ec' '00e1'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="32ec/e1/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '32ec' '00e1'"
+
+# 0x07b3, 0x1431,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1431/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '1431'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/1431/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '1431'"
+
+# 0x07b3, 0x143a,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/143a/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '143a'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/143a/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '143a'"
+
+# 0x33e1, 0x14d1,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/14d1/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '33e1' '14d1'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/14d1/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '33e1' '14d1'"
+
+# 0x33e1, 0x14d2,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/14d2/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '33e1' '14d2'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/14d2/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '33e1' '14d2'"
+
+# 0x33e1, 0x14d3,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/14d3/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '33e1' '14d3'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/14d3/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '33e1' '14d3'"
+
+# 0x33e1, 0x14d4,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/14d4/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '33e1' '14d4'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/14d4/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '33e1' '14d4'"
+
+# 0x07b3, 0x140e,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/140e/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '140e'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/140e/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '140e'"
+
+# 0x07b3, 0x141c,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/141c/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '141c'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/141c/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '141c'"
+
+# 0x07b3, 0x181d,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/181d/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '07b3' '181d'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="7b3/181d/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '07b3' '181d'"
+
+# 0x20ec, 0x820b,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="20ec/820b/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '20ec' '820b'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="20ec/820b/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '20ec' '820b'"
+
+# 0x20ec, 0x830a,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="20ec/830a/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '20ec' '830a'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="20ec/830a/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '20ec' '830a'"
+
+# 0x32ec, 0x00e3,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="32ec/e3/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '32ec' '00e3'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="32ec/e3/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '32ec' '00e3'"
+
+# 0x33e1, 0x18d0,
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/18d0/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'add' '33e1' '18d0'"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device" ,ENV{PRODUCT}=="33e1/18d0/*", RUN+="/opt/apps/com.plustek.linuxaction/files/sane/bin/udev-pscannermgr.sh 'remove' '33e1' '18d0'"

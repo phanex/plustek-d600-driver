@@ -1,0 +1,21 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Large binary capture dumps (exceed Git/GitHub 100MB file limit)
+capture.json
+*.pcap
+*.pcapng
+
+# Environment / IDE
+.venv/
+venv/
+ENV/
+.vscode/
+.idea/
+
+# Temp & build artifacts
+*.tmp
+*.log
+debug/szAddLog.log
