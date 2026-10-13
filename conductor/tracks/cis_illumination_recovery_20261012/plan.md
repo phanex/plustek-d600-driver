@@ -16,9 +16,9 @@
 - [x] Task: Write failing unit test for endpoint halt clearing and recovery 4e6dcf9
   - [x] Create test in `host_test/test_endpoint_recovery.py` verifying `clear_halt(0x81)` invocation upon simulated transfer timeout/completion
   - [x] Run test and confirm failure (Red Phase)
-- [ ] Task: Implement endpoint stall recovery in scanner daemon
-  - [ ] Add `dev.clear_halt(0x81)` and buffer flush in try/finally cleanup of scan routine in `scanner_daemon.py`
-  - [ ] Rerun test to pass (Green Phase)
+- [x] Task: Implement endpoint stall recovery in scanner daemon 3c9e1fc
+  - [x] Add `dev.clear_halt(0x81)` and buffer flush in try/finally cleanup of scan routine in `scanner_daemon.py`
+  - [x] Rerun test to pass (Green Phase)
 - [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: Live Hardware Verification & End-to-End Image Capture
