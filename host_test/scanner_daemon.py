@@ -355,6 +355,18 @@ class D600Daemon:
         except Exception:
             pass
 
+        # Recover bulk IN endpoint from stalls / halts
+        try:
+            self.dev.clear_halt(0x81)
+            # Flush any residual packets
+            try:
+                while True:
+                    self.dev.read(0x81, 512, timeout=50)
+            except Exception:
+                pass
+        except Exception as e:
+            print(f"[!] clear_halt info: {e}")
+
         # 6. Reverse eject document completely
         self.execute_reverse_eject()
 

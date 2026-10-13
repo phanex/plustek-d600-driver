@@ -6,9 +6,12 @@ Verifies that:
 """
 
 import os
+import sys
 import unittest
 from unittest.mock import MagicMock, patch
 import usb.core
+
+sys.path.insert(0, os.path.dirname(__file__))
 
 class TestEndpointRecovery(unittest.TestCase):
     def test_clear_halt_present_in_daemon(self):
