@@ -1,6 +1,6 @@
 # Implementation Plan: CIS Illumination & USB Endpoint Recovery
 
-## Phase 1: CIS Illumination & Optical Calibration Sequence
+## Phase 1: CIS Illumination & Optical Calibration Sequence [checkpoint: e2de45d]
 
 - [x] Task: Write failing unit/regression test for prescan sequence and status cycle b67500e
   - [x] Create test in `host_test/test_prescan_sequence.py` verifying `prescan_sequence.json` includes frames 1758–1770 and optical sync logic
@@ -9,7 +9,7 @@
   - [x] Re-extract and add frames 1758–1770 (`Reg 0x03=0x40`, `0x03=0x50`, `Bank 0x16=0xA4`) into `prescan_sequence.json`
   - [x] Implement robust optical status cycle detection (wait for `0xC5`/`0xE5` transition -> `0xA5`) in `scanner_daemon.py`
   - [x] Rerun test to pass (Green Phase)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) e2de45d
 
 ## Phase 2: USB Bulk Endpoint Recovery & Consecutive Scanning
 
