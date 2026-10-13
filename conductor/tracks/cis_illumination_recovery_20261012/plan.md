@@ -13,9 +13,9 @@
 
 ## Phase 2: USB Bulk Endpoint Recovery & Consecutive Scanning
 
-- [ ] Task: Write failing unit test for endpoint halt clearing and recovery
-  - [ ] Create test in `host_test/test_endpoint_recovery.py` verifying `clear_halt(0x81)` invocation upon simulated transfer timeout/completion
-  - [ ] Run test and confirm failure (Red Phase)
+- [x] Task: Write failing unit test for endpoint halt clearing and recovery 4e6dcf9
+  - [x] Create test in `host_test/test_endpoint_recovery.py` verifying `clear_halt(0x81)` invocation upon simulated transfer timeout/completion
+  - [x] Run test and confirm failure (Red Phase)
 - [ ] Task: Implement endpoint stall recovery in scanner daemon
   - [ ] Add `dev.clear_halt(0x81)` and buffer flush in try/finally cleanup of scan routine in `scanner_daemon.py`
   - [ ] Rerun test to pass (Green Phase)
