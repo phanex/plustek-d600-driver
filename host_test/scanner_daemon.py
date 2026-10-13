@@ -269,16 +269,16 @@ class D600Daemon:
         synced = False
         seen_calibration_state = False
         last_status = None
-        # Allow up to 3.5s for CIS optical lamp warm-up and calibration
-        while time.time() - t_sync_start < 3.5:
+        # Allow up to 4.5s for CIS optical lamp warm-up and calibration
+        while time.time() - t_sync_start < 4.5:
             self.write_indirect(0x41)
             self.read_ext(0x32)
             st = self.read_indirect()
             last_status = st
-            if st in (0xC5, 0xE5):
+            if (st & ~0x08) in (0xC5, 0xE5) or st in (0xCD, 0xED):
                 seen_calibration_state = True
-            elif st == 0xA5:
-                # If we saw 0xC5/0xE5, or waited at least 200ms
+            elif (st & ~0x08) == 0xA5 or st in (0xA5, 0xAD):
+                # If we saw 0xC5/0xCD/0xE5/0xED, or waited at least 200ms
                 if seen_calibration_state or (time.time() - t_sync_start > 0.2):
                     synced = True
                     break
@@ -289,7 +289,7 @@ class D600Daemon:
             print(f"[+] Optical synchronization achieved ({st_hex}) in {(time.time()-t_sync_start)*1000:.1f}ms!")
         else:
             st_hex = f"0x{last_status:02X}" if last_status is not None else "None"
-            print(f"[!] Sync status timed out after 3.5s (last status={st_hex}), proceeding anyway...")
+            print(f"[!] Sync status timed out after 4.5s (last status={st_hex}), proceeding anyway...")
 
         # 3. Complete optical ready handshake (Frames 2754-2776)
         try:
