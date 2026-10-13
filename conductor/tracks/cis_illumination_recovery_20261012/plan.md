@@ -11,7 +11,7 @@
   - [x] Rerun test to pass (Green Phase)
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) e2de45d
 
-## Phase 2: USB Bulk Endpoint Recovery & Consecutive Scanning
+## Phase 2: USB Bulk Endpoint Recovery & Consecutive Scanning [checkpoint: 3c9e1fc]
 
 - [x] Task: Write failing unit test for endpoint halt clearing and recovery 4e6dcf9
   - [x] Create test in `host_test/test_endpoint_recovery.py` verifying `clear_halt(0x81)` invocation upon simulated transfer timeout/completion
@@ -19,7 +19,7 @@
 - [x] Task: Implement endpoint stall recovery in scanner daemon 3c9e1fc
   - [x] Add `dev.clear_halt(0x81)` and buffer flush in try/finally cleanup of scan routine in `scanner_daemon.py`
   - [x] Rerun test to pass (Green Phase)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) 3c9e1fc
 
 ## Phase 3: Live Hardware Verification & End-to-End Image Capture
 
