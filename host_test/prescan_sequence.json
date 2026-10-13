@@ -1,0 +1,562 @@
+[
+  {
+    "frame": 1758,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "03:40"
+  },
+  {
+    "frame": 1762,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "03:50"
+  },
+  {
+    "frame": 1766,
+    "bRequest": 12,
+    "wValue": "0x008C",
+    "wIndex": "0x0016",
+    "data": "a4"
+  },
+  {
+    "frame": 1770,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "41"
+  },
+  {
+    "frame": 1776,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "9e:00"
+  },
+  {
+    "frame": 1780,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "02:38:3d:00:3e:00:3f:01:38:05:39:78:1c:00:10:04:11:80:12:04:13:80:14:03:15:e0:01:a2:04:22:05:08:06:18:08:00:09:00:0a:08:0b:2a:0c:00:0d:01:16:04:17:01:18:00:19:2a:1a:00:1b:00:1d:12:1e:10:1f:01"
+  },
+  {
+    "frame": 1784,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "20:c8:21:05:22:20:23:20:24:05:25:00:26:04:27:c8:2e:80:2f:80:30:00:31:49:32:53:33:b9:34:04:35:00:36:3b:37:c6:52:02:53:04:54:06:55:08:56:0a:57:00:58:0a:5a:00:5e:01:5f:05:67:bf:68:bf:69:05:6a:05"
+  },
+  {
+    "frame": 1788,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "6b:32:6c:90:6d:40:6e:ff:6f:c0:70:02:71:04:72:00:73:09:74:00:75:01:76:c7:77:00:78:00:79:00:7a:00:7b:00:7c:00:7d:97:7e:00:7f:30:80:ff:87:00:94:00:9d:20:9f:02:a2:04:a7:ff:ab:00:ac:ff:ad:00:a6:08"
+  },
+  {
+    "frame": 1792,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "a8:39:59:2a:03:50"
+  },
+  {
+    "frame": 1796,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:00:3a:00:3b:60"
+  },
+  {
+    "frame": 1800,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:01:3a:00:3b:00"
+  },
+  {
+    "frame": 1804,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:02:3a:00:3b:00"
+  },
+  {
+    "frame": 1808,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:03:3a:00:3b:00"
+  },
+  {
+    "frame": 1812,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:04:3a:00:3b:00"
+  },
+  {
+    "frame": 1816,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:05:3a:00:3b:00"
+  },
+  {
+    "frame": 1820,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:06:3a:00:3b:00"
+  },
+  {
+    "frame": 1824,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:07:3a:00:3b:00"
+  },
+  {
+    "frame": 1828,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "01"
+  },
+  {
+    "frame": 1834,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "04"
+  },
+  {
+    "frame": 1840,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:05:3a:00:3b:0c"
+  },
+  {
+    "frame": 1844,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:06:3a:00:3b:0b"
+  },
+  {
+    "frame": 1848,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:07:3a:00:3b:0c"
+  },
+  {
+    "frame": 1852,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:02:3a:00:3b:2e"
+  },
+  {
+    "frame": 1856,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:03:3a:00:3b:2e"
+  },
+  {
+    "frame": 1860,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "51:04:3a:00:3b:30"
+  },
+  {
+    "frame": 1864,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "40"
+  },
+  {
+    "frame": 1870,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "41"
+  },
+  {
+    "frame": 1876,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "29:00:2a:00:2b:00"
+  },
+  {
+    "frame": 1880,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "3c"
+  },
+  {
+    "frame": 1884,
+    "bRequest": 4,
+    "wValue": "0x0082",
+    "wIndex": "0x0000",
+    "data": "01:00:00:00:08:3b:00:00"
+  },
+  {
+    "frame": 1888,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1889,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1890,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1891,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1894,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "29:00:2a:00:2b:00"
+  },
+  {
+    "frame": 1898,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "3c"
+  },
+  {
+    "frame": 1902,
+    "bRequest": 4,
+    "wValue": "0x0082",
+    "wIndex": "0x0000",
+    "data": "01:00:00:00:08:3b:00:00"
+  },
+  {
+    "frame": 1906,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1907,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1908,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1909,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1912,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "41"
+  },
+  {
+    "frame": 1918,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "1c:00:38:05:39:78:10:04:11:80:12:04:13:80:14:03:15:e0:34:25:30:00:31:89:32:05:33:61:2c:02:2d:58:04:22:1e:10:21:ff:24:ff:02:18:6a:7f:3d:00:3e:00:3f:9c"
+  },
+  {
+    "frame": 1922,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "5b:58:5c:00"
+  },
+  {
+    "frame": 1926,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "28"
+  },
+  {
+    "frame": 1930,
+    "bRequest": 4,
+    "wValue": "0x0082",
+    "wIndex": "0x0000",
+    "data": "01:00:00:00:00:02:00:00"
+  },
+  {
+    "frame": 1934,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1935,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1938,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "5b:18"
+  },
+  {
+    "frame": 1942,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "0f:01"
+  },
+  {
+    "frame": 1946,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "41"
+  },
+  {
+    "frame": 1952,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "41"
+  },
+  {
+    "frame": 1958,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "41"
+  },
+  {
+    "frame": 1964,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "5b:40:5c:00"
+  },
+  {
+    "frame": 1968,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "28"
+  },
+  {
+    "frame": 1972,
+    "bRequest": 4,
+    "wValue": "0x0082",
+    "wIndex": "0x0000",
+    "data": "01:00:00:00:00:02:00:00"
+  },
+  {
+    "frame": 1976,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1977,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1980,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "5b:00"
+  },
+  {
+    "frame": 1984,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "5b:48:5c:00"
+  },
+  {
+    "frame": 1988,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "28"
+  },
+  {
+    "frame": 1992,
+    "bRequest": 4,
+    "wValue": "0x0082",
+    "wIndex": "0x0000",
+    "data": "01:00:00:00:00:02:00:00"
+  },
+  {
+    "frame": 1996,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 1997,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 2000,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "5b:08"
+  },
+  {
+    "frame": 2004,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "5b:50:5c:00"
+  },
+  {
+    "frame": 2008,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "28"
+  },
+  {
+    "frame": 2012,
+    "bRequest": 4,
+    "wValue": "0x0082",
+    "wIndex": "0x0000",
+    "data": "01:00:00:00:00:02:00:00"
+  },
+  {
+    "frame": 2016,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 2017,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 2020,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "5b:10"
+  },
+  {
+    "frame": 2024,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "41"
+  },
+  {
+    "frame": 2030,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "5b:00:5c:00"
+  },
+  {
+    "frame": 2034,
+    "bRequest": 12,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "28"
+  },
+  {
+    "frame": 2038,
+    "bRequest": 4,
+    "wValue": "0x0082",
+    "wIndex": "0x0000",
+    "data": "01:00:00:00:00:06:00:00"
+  },
+  {
+    "frame": 2042,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 2043,
+    "bRequest": null,
+    "wValue": NaN,
+    "wIndex": NaN,
+    "data": null
+  },
+  {
+    "frame": 2046,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "02:10:3d:00:3e:00:3f:01:38:05:39:78:1c:00:10:04:11:80:12:04:13:80:14:03:15:e0:6a:ff:69:01:0d:01:35:00:36:16:37:80:20:63:25:00:26:57:27:87:08:00"
+  },
+  {
+    "frame": 2050,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "01:a3"
+  },
+  {
+    "frame": 2054,
+    "bRequest": 4,
+    "wValue": "0x0083",
+    "wIndex": "0x0000",
+    "data": "0f:01"
+  }
+]
