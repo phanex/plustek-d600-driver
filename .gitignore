@@ -1,21 +1,20 @@
-# Byte-compiled / optimized / DLL files
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Large binary capture dumps (exceed Git/GitHub 100MB file limit)
-capture.json
+# Raw captures, binary scan outputs & images
 *.pcap
 *.pcapng
+*.bin
+!driver/motor_bite_real.bin
+!driver/payloads/**/*.bin
+!driver/payloads*/**/*.bin
+*.png
+*.jpg
+*.jpeg
+*.tiff
+*.pdf
 
-# Environment / IDE
-.venv/
-venv/
-ENV/
+# Python & IDE caches
+__pycache__/
+*.py[cod]
 .vscode/
 .idea/
-
-# Temp & build artifacts
-*.tmp
 *.log
-debug/szAddLog.log
+*.tmp
