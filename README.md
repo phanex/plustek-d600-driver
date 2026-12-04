@@ -64,9 +64,18 @@ Pass `--raw` to `driver/d600_image.py` to disable gamma/levels post-processing.
 
 ---
 
+## ESP32-S3 Cloud Build & Flashing (No Local ESP-IDF Required)
+
+Firmware for ESP32-S3 is built automatically in GitHub Actions (`.github/workflows/build-esp32.yml`, ESP-IDF `v5.4.4`):
+- **First-time USB flash:** Download `d600-esp32s3-firmware` from Actions/Releases and flash `d600_esp32_merged.bin` at `0x0` using `esptool` (`pip install esptool && esptool.py --chip esp32s3 write_flash 0x0 d600_esp32_merged.bin`) or a browser-based ESP Web Flasher.
+- **Subsequent updates (OTA):** Upload `d600_esp32.bin` directly in the scanner's Web UI (**Wi-Fi & System → Firmware Update** or `POST /api/ota`).
+
+---
+
 ## Repository Structure
 
 - `driver/` — Standalone cross-platform USB driver (`d600_driver.py`), image decoder/post-processor (`d600_image.py`), exact GL843 sequences (`exact_*_sequence.json`), motor intake curve (`motor_bite_real.bin`), and shading calibration payloads (`payloads*/`).
 - `docs/HARDWARE_SSOT.md` — Canonical Single Source of Truth for the GL843 register map, USB endpoints, timing, duplex byte de-interleaving, and sensor behavior.
-- `firmware/esp32/` — Work-in-progress ESP32-S3 USB Host firmware skeleton.
+- `docs/ESP32_ARCHITECTURE.md` — ESP32-S3 hardware wiring, Wi-Fi/OTA Web UI, HTTP/HTTPS sidecar streaming contract, and Windows continuation guide.
+- `firmware/esp32/` — Standalone ESP32-S3 USB Host appliance firmware (4 MB PSRAM ring buffer, dual-OTA, NVS config, Web UI, `1x/2x/3x` button triggers, Return/Passthrough eject, and cross-platform `tools/mock_receiver.py`).
 - `99-plustek-d600.rules` — Linux `udev` permissions rule for `07b3:0c27`.

@@ -10,6 +10,9 @@
 *.jpeg
 *.tiff
 *.pdf
+*.pem
+*.key
+scans/
 
 # Python & IDE caches
 __pycache__/
