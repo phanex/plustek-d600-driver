@@ -28,6 +28,8 @@ static volatile gl843_scan_mode_t s_mode = GL843_MODE_SIMPLEX_300_COLOR;
 static volatile scan_side_t s_side = SCAN_SIDE_FRONT;
 static volatile scan_color_t s_color = SCAN_COLOR_RGB;
 static uploader_result_t s_res = {0};
+static volatile bool s_server_ok = true;
+static volatile bool s_uploading = false;
 
 static void configure_http_client(esp_http_client_config_t *hcfg, const app_config_t *cfg,
                                   esp_http_client_method_t method)
@@ -79,6 +81,7 @@ static esp_err_t write_http_chunk(esp_http_client_handle_t client, const uint8_t
 
 static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t color)
 {
+    s_uploading = true;
     memset(&s_res, 0, sizeof(s_res));
     s_res.err = ESP_OK;
 
@@ -140,6 +143,7 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
              cfg->upload_url, app_config_side_str(side), app_config_color_str(color));
     esp_err_t err = esp_http_client_open(client, -1);
     if (err != ESP_OK) {
+        s_server_ok = false;
         s_res.err = err;
         snprintf(s_res.msg, sizeof(s_res.msg), "Connection failed: %s", esp_err_to_name(err));
         ESP_LOGE(TAG, "%s", s_res.msg);
@@ -147,6 +151,7 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
         esp_http_client_cleanup(client);
         free(cfg);
         free(chunk);
+        s_uploading = false;
         return;
     }
 
@@ -179,15 +184,18 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
         esp_http_client_fetch_headers(client);
         s_res.http_status = esp_http_client_get_status_code(client);
         if (s_res.http_status >= 200 && s_res.http_status < 300) {
+            s_server_ok = true;
             snprintf(s_res.msg, sizeof(s_res.msg), "Sent %u KB (HTTP %d)",
                      (unsigned)(s_res.bytes_sent / 1024U), s_res.http_status);
             ESP_LOGI(TAG, "%s", s_res.msg);
         } else {
+            s_server_ok = (s_res.http_status > 0 && s_res.http_status < 500);
             s_res.err = ESP_FAIL;
             snprintf(s_res.msg, sizeof(s_res.msg), "Server error: HTTP %d", s_res.http_status);
             ESP_LOGE(TAG, "%s", s_res.msg);
         }
     } else {
+        s_server_ok = false;
         ESP_LOGE(TAG, "%s", s_res.msg);
     }
 
@@ -195,6 +203,7 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
     esp_http_client_cleanup(client);
     free(cfg);
     free(chunk);
+    s_uploading = false;
 }
 
 static void uploader_task(void *arg)
@@ -270,12 +279,36 @@ esp_err_t uploader_test_connection(int *out_http_status, char *out_msg, size_t m
     if (out_http_status) *out_http_status = code;
 
     if (err == ESP_OK) {
+        s_server_ok = (code > 0 && code < 500);
         if (out_msg) snprintf(out_msg, msg_len, "Connected (HTTP %d)", code);
     } else {
+        s_server_ok = false;
         if (out_msg) snprintf(out_msg, msg_len, "Failed: %s", esp_err_to_name(err));
     }
 
     esp_http_client_cleanup(client);
     free(cfg);
     return err;
+}
+
+bool uploader_is_server_ok(void)
+{
+    return s_server_ok;
+}
+
+void uploader_probe_health(void)
+{
+    if (s_uploading) return;
+    app_config_t *cfg = calloc(1, sizeof(app_config_t));
+    if (!cfg) return;
+    app_config_get(cfg);
+    bool has_url = (cfg->upload_url[0] != '\0');
+    free(cfg);
+
+    if (!has_url) {
+        s_server_ok = true;
+        return;
+    }
+    int code = 0;
+    uploader_test_connection(&code, NULL, 0);
 }

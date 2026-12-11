@@ -12,10 +12,12 @@
 #include <unistd.h>
 
 #include "app_config.h"
+#include "driver/gpio.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_psram.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -24,6 +26,8 @@
 #include "gl843_driver.h"
 #include "ring_stream.h"
 #include "scanner_app.h"
+#include "sdkconfig.h"
+#include "status_led.h"
 #include "uploader.h"
 #include "web_server.h"
 #include "wifi_mgr.h"
@@ -32,6 +36,49 @@ static const char *TAG = "d600_main";
 
 #define RING_CAP_BYTES      (4U * 1024U * 1024U)
 #define SNAPSHOT_CAP_BYTES  (2560U * 1024U)
+#define LOG_RING_CAP        16384U
+
+static char s_log_ring[LOG_RING_CAP];
+static size_t s_log_head = 0;
+static size_t s_log_len = 0;
+static portMUX_TYPE s_log_mux = portMUX_INITIALIZER_UNLOCKED;
+static vprintf_like_t s_orig_vprintf = NULL;
+
+static int log_ring_vprintf(const char *fmt, va_list ap)
+{
+    char tmp[320];
+    va_list ap_copy;
+    va_copy(ap_copy, ap);
+    int n = vsnprintf(tmp, sizeof(tmp), fmt, ap_copy);
+    va_end(ap_copy);
+    if (n > 0) {
+        size_t len = (size_t)n;
+        if (len >= sizeof(tmp)) len = sizeof(tmp) - 1;
+        portENTER_CRITICAL(&s_log_mux);
+        for (size_t i = 0; i < len; i++) {
+            s_log_ring[s_log_head] = tmp[i];
+            s_log_head = (s_log_head + 1U) % LOG_RING_CAP;
+            if (s_log_len < LOG_RING_CAP) s_log_len++;
+        }
+        portEXIT_CRITICAL(&s_log_mux);
+    }
+    return s_orig_vprintf ? s_orig_vprintf(fmt, ap) : vprintf(fmt, ap);
+}
+
+size_t scanner_app_copy_logs(char *dst, size_t max_len)
+{
+    if (!dst || max_len == 0) return 0;
+    portENTER_CRITICAL(&s_log_mux);
+    size_t n = s_log_len;
+    if (n >= max_len) n = max_len - 1U;
+    size_t start = (s_log_head + LOG_RING_CAP - n) % LOG_RING_CAP;
+    for (size_t i = 0; i < n; i++) {
+        dst[i] = s_log_ring[(start + i) % LOG_RING_CAP];
+    }
+    dst[n] = '\0';
+    portEXIT_CRITICAL(&s_log_mux);
+    return n;
+}
 
 typedef enum {
     CMD_SCAN = 1,
@@ -63,6 +110,13 @@ static gl843_scan_mode_t s_snapshot_mode = GL843_MODE_SIMPLEX_300_COLOR;
 
 static volatile bool s_stop_requested = false;
 static volatile bool s_active_upload = false;
+static volatile int64_t s_last_activity_us = 0;
+static volatile bool s_admin_ondemand = false;
+
+static void touch_activity(void)
+{
+    s_last_activity_us = esp_timer_get_time();
+}
 
 const char *scanner_state_name(scanner_state_t st)
 {
@@ -340,6 +394,8 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
 
     ESP_LOGI(TAG, "Scan done: mode='%s' blocks=%" PRIu32 " bytes=%u dur=%" PRIu32 "ms | %s",
              prof->name, blocks_read, (unsigned)bytes_scanned, dur_ms, s_st.last_msg);
+    touch_activity();
+    status_led_flash_result(s_st.last_err == ESP_OK);
 }
 
 static void serial_cli_task(void *arg)
@@ -434,6 +490,8 @@ static void handle_button_gesture(btn_gesture_t gest, bool paper_clamped, bool *
     gl843_stop_int_watch();
 
     if (rule->action == BTN_ACT_WIFI_AP) {
+        web_server_start();
+        s_admin_ondemand = true;
         wifi_mgr_force_ap();
     } else if (rule->action == BTN_ACT_EJECT) {
         if (paper_clamped) {
@@ -463,11 +521,137 @@ static void handle_button_gesture(btn_gesture_t gest, bool paper_clamped, bool *
         }
     }
     gl843_start_int_watch();
+    touch_activity();
     free(cfg);
+}
+
+static void supervisor_task(void *arg)
+{
+    (void)arg;
+    const int boot_gpio = CONFIG_D600_BOOT_BTN_GPIO;
+    if (boot_gpio >= 0) {
+        gpio_config_t io = {
+            .pin_bit_mask = (1ULL << boot_gpio),
+            .mode = GPIO_MODE_INPUT,
+            .pull_up_en = GPIO_PULLUP_ENABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_DISABLE,
+        };
+        gpio_config(&io);
+    }
+
+    bool btn_down = false;
+    int64_t btn_down_us = 0;
+    int64_t last_probe_us = 0;
+    app_config_t *cfg = calloc(1, sizeof(app_config_t));
+
+    while (true) {
+        int64_t now_us = esp_timer_get_time();
+
+        /* 1. BOOT / Setup button (active-low) */
+        if (boot_gpio >= 0) {
+            bool pressed = (gpio_get_level(boot_gpio) == 0);
+            if (pressed && !btn_down) {
+                btn_down = true;
+                btn_down_us = now_us;
+            } else if (pressed && btn_down) {
+                if ((now_us - btn_down_us) >= 10000000LL) {
+                    ESP_LOGW(TAG, "BOOT held 10s -> Factory Reset!");
+                    app_config_reset();
+                    status_led_flash_result(false);
+                    vTaskDelay(pdMS_TO_TICKS(1000));
+                    esp_restart();
+                }
+            } else if (!pressed && btn_down) {
+                int64_t held_ms = (now_us - btn_down_us) / 1000LL;
+                btn_down = false;
+                touch_activity();
+                if (held_ms >= 3000) {
+                    ESP_LOGI(TAG, "BOOT held 3s -> Force Admin Web UI + SoftAP");
+                    web_server_start();
+                    wifi_mgr_force_ap();
+                    s_admin_ondemand = true;
+                } else if (held_ms >= 50) {
+                    if (web_server_is_running() && cfg && cfg->outbound_only && s_admin_ondemand) {
+                        ESP_LOGI(TAG, "BOOT short press -> Stopping on-demand Admin Web UI");
+                        web_server_stop();
+                        s_admin_ondemand = false;
+                    } else {
+                        ESP_LOGI(TAG, "BOOT short press -> Starting Admin Web UI + SoftAP");
+                        web_server_start();
+                        wifi_mgr_force_ap();
+                        s_admin_ondemand = true;
+                    }
+                }
+            }
+        }
+
+        if (cfg) app_config_get(cfg);
+        wifi_mgr_status_t wst = {0};
+        wifi_mgr_get_status(&wst);
+
+        /* 2. On-demand Admin Web UI inactivity auto-shutoff */
+        if (cfg && cfg->outbound_only && s_admin_ondemand && web_server_is_running()) {
+            int64_t last_http = web_server_last_activity_us();
+            int64_t timeout_us = (int64_t)(cfg->admin_timeout_min ? cfg->admin_timeout_min : 10) * 60LL * 1000000LL;
+            if (last_http > 0 && (now_us - last_http) >= timeout_us) {
+                ESP_LOGI(TAG, "Admin UI idle timeout (%u min) -> stopping httpd", cfg->admin_timeout_min);
+                web_server_stop();
+                s_admin_ondemand = false;
+            }
+        }
+
+        /* 3. Periodic lightweight server health probe (every 20s while idle) */
+        xSemaphoreTake(s_st_mux, portMAX_DELAY);
+        scanner_state_t st = s_st.state;
+        bool usb_ok = s_st.usb_connected;
+        bool last_err_bad = (s_st.last_err != ESP_OK && s_st.last_blocks > 0);
+        xSemaphoreGive(s_st_mux);
+
+        bool busy = (st == SCANNER_STATE_BITING || st == SCANNER_STATE_SCANNING ||
+                     st == SCANNER_STATE_UPLOADING || st == SCANNER_STATE_EJECTING);
+        if (!busy && wst.sta_connected && (last_probe_us == 0 || (now_us - last_probe_us) >= 20000000LL)) {
+            last_probe_us = now_us;
+            uploader_probe_health();
+        }
+        bool srv_ok = uploader_is_server_ok();
+
+        /* 4. Idle reminder ("turn me off") & LED pattern */
+        int64_t http_act = web_server_is_running() ? web_server_last_activity_us() : 0;
+        int64_t last_act = (http_act > s_last_activity_us) ? http_act : s_last_activity_us;
+        bool idle_reminded = false;
+        if (!busy && cfg && cfg->idle_remind_min > 0 && last_act > 0) {
+            int64_t remind_us = (int64_t)cfg->idle_remind_min * 60LL * 1000000LL;
+            if ((now_us - last_act) >= remind_us) {
+                idle_reminded = true;
+            }
+        }
+
+        xSemaphoreTake(s_st_mux, portMAX_DELAY);
+        s_st.server_ok = srv_ok;
+        s_st.admin_active = web_server_is_running();
+        s_st.idle_reminded = idle_reminded;
+        xSemaphoreGive(s_st_mux);
+
+        led_pattern_t pat = LED_PAT_READY;
+        if (busy) {
+            pat = LED_PAT_BUSY;
+        } else if (wst.ap_active || (cfg && cfg->outbound_only && s_admin_ondemand)) {
+            pat = LED_PAT_ADMIN_AP;
+        } else if (!usb_ok || !wst.sta_connected || !srv_ok || st == SCANNER_STATE_ERROR || last_err_bad) {
+            pat = LED_PAT_ERROR;
+        } else if (idle_reminded) {
+            pat = LED_PAT_IDLE_REMIND;
+        }
+        status_led_set_pattern(pat);
+
+        vTaskDelay(pdMS_TO_TICKS(250));
+    }
 }
 
 void app_main(void)
 {
+    s_orig_vprintf = esp_log_set_vprintf(log_ring_vprintf);
     ESP_LOGI(TAG, "=== Plustek D600 ESP32-S3 Standalone Appliance ===");
     ESP_LOGI(TAG, "PSRAM size: %u bytes, free PSRAM: %u bytes",
              (unsigned)esp_psram_get_size(),
@@ -491,15 +675,32 @@ void app_main(void)
                  (unsigned)(s_snapshot_cap / 1024));
     }
 
+    ESP_ERROR_CHECK(status_led_init());
+    touch_activity();
+
     ESP_ERROR_CHECK(wifi_mgr_init());
     ESP_ERROR_CHECK(uploader_init());
-    ESP_ERROR_CHECK(web_server_start());
+
+    app_config_t *boot_cfg = calloc(1, sizeof(app_config_t));
+    bool start_web = true;
+    if (boot_cfg) {
+        app_config_get(boot_cfg);
+        if (boot_cfg->outbound_only && boot_cfg->wifi_ssid[0] != '\0') {
+            start_web = false;
+            ESP_LOGI(TAG, "Outbound-Only mode active: Web UI off until BOOT button");
+        }
+        free(boot_cfg);
+    }
+    if (start_web) {
+        ESP_ERROR_CHECK(web_server_start());
+    }
     ESP_ERROR_CHECK(gl843_host_init());
 
     /* Mark OTA firmware image valid once core services are running */
     esp_ota_mark_app_valid_cancel_rollback();
 
     xTaskCreatePinnedToCore(serial_cli_task, "serial_cli", 4096, NULL, 2, NULL, 1);
+    xTaskCreatePinnedToCore(supervisor_task, "supervisor", 4096, NULL, 2, NULL, 1);
 
     while (true) {
         if (!gl843_is_connected()) {
@@ -568,6 +769,7 @@ void app_main(void)
 
             /* Transition: paper newly inserted while idle -> 718 ms settle + bite */
             if (!prev_paper && paper && cur_st == SCANNER_STATE_IDLE_EMPTY) {
+                touch_activity();
                 gl843_stop_int_watch();
                 set_state_detail(SCANNER_STATE_BITING, "Settling");
                 ESP_LOGI(TAG, "Paper detected (Reg 0x41=0x%02X)! Waiting %dms...", r41, GL843_LOAD_SETTLE_DELAY_MS);
@@ -619,6 +821,7 @@ void app_main(void)
             /* Remote commands from Web UI / REST API / Serial CLI */
             app_cmd_t cmd;
             if (xQueueReceive(s_cmd_queue, &cmd, 0) == pdTRUE) {
+                touch_activity();
                 gl843_stop_int_watch();
                 if (cmd.type == CMD_SCAN) {
                     execute_scan_job(cmd.mode, cmd.side, cmd.color, cmd.max_blocks,

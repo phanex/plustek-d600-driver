@@ -1,23 +1,34 @@
 # Plustek MobileOffice D600 — Hardware Protocol Single Source of Truth (SSOT)
 
 > **Document Status:** CANONICAL SOURCE OF TRUTH FOR ALL DRIVERS AND SCRIPTS.  
-> **Last Updated:** 2026-11-14  
-> **Chipset:** Genesys Logic GL843 (USB VID: `0x07B3`, PID: `0x0C27`)  
-> **Primary References:**  
-> 1. `docs/Scanapi.ini` — Official Plustek driver configuration (51.8 KB).  
-> 2. `api-snowman.md` / `api-ghidra.md` — Decompiled `ScanAPI.dll`.  
-> 3. `scan_full.pcapng` — Reference full USB packet capture from physical hardware (11.7 MB, 8,626 packets).  
-> 4. `bite_sniff_5x.pcapng` — 5-cycle paper intake trace.
+> **Last Updated:** 2026-12-05  
+> **Chipset:** Genesys Logic GL843 (USB VID: `0x07B3`, PID: `0x0C27`)
+
+## 0. Provenance & Archive Locations
+
+This document's `[VERIFIED: …]` and `[VERIFIED LIVE: …]` badges trace to analysis artifacts that are **not stored in this repository**. They were produced during the reverse-engineering phase on the dedicated analysis workstation (OptiPlex target) and are held in the external project archive. A badge names the artifact, not a repository path.
+
+| Badge token | Artifact | Nature | Location |
+|---|---|---|---|
+| `Scanapi.ini` | `Scanapi.ini` (51.8 KB) | Plustek factory register/timing configuration | External archive (never committed to git) |
+| `api-snowman.md` / `api-ghidra.md` | Decompiled `ScanAPI.dll` (Snowman, Ghidra/Rizin) | Vendor driver disassembly | External archive (never committed to git) |
+| `scan_full.pcapng` | Full USB capture, 11.7 MB / 8,626 packets | Windows `DocuAction` reference scan | External archive (never committed to git) |
+| `bite_sniff_5x.pcapng` | 5-cycle paper intake trace | Motor bite timing evidence | External archive (never committed to git) |
+| `docuaction_*.pcapng` | Per-mode vendor captures | Mode-matrix evidence | External archive (never committed to git) |
+| `decompile/` | Hex-Rays / Binary Ninja output | SANE backend source recovery | Removed from git in `5b698d6`; external archive |
+| `host_test/…` | Python test bench scripts named in old badges | Phase 2/3 validation scripts | Renamed to `driver/` in `5b698d6`; scripts not re-added are archive-only |
+
+**Repository-side artifacts that are available today:** `driver/d600_driver.py`, `driver/d600_image.py`, `driver/exact_*_sequence.json`, `driver/payloads*/`, `driver/motor_bite_real.bin`, and the firmware under `firmware/esp32/`. When a badge names an archive-only artifact, its claim cannot be re-verified from the repository alone; it has already been re-verified through the live hardware runs recorded in the track plans.
 
 ---
 
 ## 1. General Project Rules
 
-1. **Zero Invented Constants:** Every register address, bitmask, and timing value used in code (`host_test/`, `firmware/esp32/`, `cleaned_driver/`) must trace back to this document.
+1. **Zero Invented Constants:** Every register address, bitmask, and timing value used in code (`driver/`, `firmware/esp32/`) must trace back to this document.
 2. **Provenance Badges:**
-   - `[VERIFIED: Scanapi.ini]` — Vendor factory configuration.
-   - `[VERIFIED: api-snowman.md]` / `[VERIFIED: Ghidra]` — Decompiled vendor driver algorithms.
-   - `[VERIFIED LIVE: <trace>]` — Confirmed directly on real hardware over USB.
+   - `[VERIFIED: Scanapi.ini]` — Vendor factory configuration (external archive, see §0).
+   - `[VERIFIED: api-snowman.md]` / `[VERIFIED: Ghidra]` — Decompiled vendor driver algorithms (external archive, see §0).
+   - `[VERIFIED LIVE: <trace>]` — Confirmed directly on real hardware over USB. Where `<trace>` names an archive-only artifact, the value has also been reproduced live by `driver/d600_driver.py`.
 
 ---
 
@@ -37,7 +48,7 @@
 ---
 
 ## 3. Base GL843 Register Initialization Table for D600
-*(Extracted from `docs/Scanapi.ini` section `[...VID_07B3&PID_0c27]` entry `"0"=hex:...`)*
+*(Extracted from `Scanapi.ini` section `[...VID_07B3&PID_0c27]` entry `"0"=hex:...`)*
 
 | Register | Base Value | Description in GL843 |
 |---|---|---|
@@ -76,7 +87,7 @@
 
 ## 4. Scan Profiles: Simplex vs Duplex (300 DPI)
 
-*(Exact register overrides from `docs/Scanapi.ini` sections `Speed Single 5M` and `Speed duplex 5M`)*
+*(Exact register overrides from `Scanapi.ini` sections `Speed Single 5M` and `Speed duplex 5M`)*
 
 | Register | Simplex 300 DPI (`Speed Single 5M`) | Duplex 300 DPI (`Speed duplex 5M`) | Difference / Functionality |
 |---|---|---|---|
@@ -101,7 +112,7 @@
 
 ## 5. Hardware Architecture: Button and Sensors
 
-*(From decompiled `ScanAPI.dll` / `api-snowman.md` and `docs/Scanapi.ini`)*
+*(From decompiled `ScanAPI.dll` / `api-snowman.md` and `Scanapi.ini`)*
 
 ### 5.1. Primary Method: Asynchronous Interrupt Pipe (`EP 0x83`)
 - Driver opens pipe `\\3` (USB Interrupt Endpoint `0x83`).
@@ -109,13 +120,13 @@
 - **Event byte `0x04` (`BUTTONS = 1, 0x04`):** Physical button pressed (`[VERIFIED LIVE: frame 913]`).
 - **Event byte `0x20` (`AdfSensorMask = 32`):** ADF paper feed sensor state changed (`[VERIFIED LIVE: frame 4686]`).
 
-### 5.2. Direct Extended Bank 0x21 Port (`READ_EXT(bank=0x21)`) `[VERIFIED LIVE: host_test/step2_test_button.py, 2026-11-14]`
+### 5.2. Direct Extended Bank 0x21 Port (`READ_EXT(bank=0x21)`) `[VERIFIED LIVE: step2_test_button.py (archive), 2026-11-14; reproduced by driver/d600_driver.py]`
 - Direct hardware polling of GL843 I/O lines via Vendor Request:
   - `bRequest = 12` (`0x0C`), `wValue = 0x008E`, `wIndex = 0x21`, `wLength = 1`.
   - **Bit 2 (`0x04`) — Physical Scan Button:**
     - `val & 0x04 == 0x04`: Button **PRESSED** (active high).
     - `val & 0x04 == 0x00`: Button **RELEASED**.
-    - *Verified on hardware:* `host_test/step2_test_button.py` without Plustek software observed clean `0x04` -> `0x00` transition.
+    - *Verified on hardware:* the Phase 2 bench script (archive-only, see §0) observed a clean `0x04` -> `0x00` transition without Plustek software installed.
     - Enables single-click, double-click, and long-press detection.
   - **Bit 5 (`0x20`) — Paper Feed Sensor (`AdfSensorMask = 32`):**
     - `val & 0x20 == 0x20`: Paper present inside feed mechanism.
@@ -136,7 +147,7 @@
 - **Calibration Matrices (Shading Tables):**
   - Uploaded to **Bulk OUT `EP 0x02`** (`\1` on Windows `usbscan.sys`, 0-based `Pipe[1]`).
   - Exactly **2 uploads** (frames 1069+1071 and 1087+1089): each consists of `14,848 B` followed immediately by `512 B` (`15,360 B` total, `0x3B08` = `15,112 B` declared in `0x82`).
-  - **CRITICAL — NO ZLP on Bulk OUT (`[VERIFIED LIVE: docuaction_scan.pcapng, test_stream_block1.py]`):** The vendor driver (`DocuAction` / `ScanAPI`) does **NOT** send a Zero-Length Packet (`WriteFile(..., 0)`) after Bulk OUT transfers (`14848`, `512`, `1536`). Injecting an extra ZLP after `14848` or `15360` corrupts/truncates the shading tables in GL843 SDRAM (crushing brightness to ~17/255 and zeroing G/B channels).
+  - **CRITICAL - NO ZLP on Bulk OUT (`[VERIFIED LIVE: docuaction_scan.pcapng (archive), test_stream_block1.py (archive)]`):** The vendor driver (`DocuAction` / `ScanAPI`) does **NOT** send a Zero-Length Packet (`WriteFile(..., 0)`) after Bulk OUT transfers (`14848`, `512`, `1536`). Injecting an extra ZLP after `14848` or `15360` corrupts/truncates the shading tables in GL843 SDRAM (crushing brightness to ~17/255 and zeroing G/B channels).
 
 ---
 
@@ -149,7 +160,7 @@
 
 ### 7.2. Movement Phases During Scan (`scan_full.pcapng` & `docuaction_scan.pcapng`):
 1. **Intake (Bite):** 512 bytes acceleration curve on `EP 0x02`.
-   - Binary: [host_test/motor_bite_real.bin](file:///c:/Workbench/scanner/host_test/motor_bite_real.bin) (SHA-256: `6B0C0C8C3B76...`).
+   - Binary: [motor_bite_real.bin](../driver/motor_bite_real.bin) (SHA-256: `6B0C0C8C3B76...`).
 2. **Pre-feed Positioning:** Cascade of 5 commands on `EP 0x02`:
    - `4 × 512 bytes` + `1 × 1536 bytes` (frames 1115, 1157, 1177, 1197, 1223).
    - **Hardware Sync (`Reg 0x41`):** After `0x0F=0x01` pre-feed start, poll `Reg 0x41` until `(val & 0x01) == 0` (`0xE4`, motor idle, ~78–104 ms). After `0x01=0xA3` + `0x0F=0x01` scan start, poll `Reg 0x41` until `(val & 0x40) == 0` (`0xA5`, FIFO non-empty, ~108–111 ms).
@@ -174,15 +185,15 @@
   - Pixel format at 300 DPI Color Duplex (`docuaction_duplex_300_color.pcapng` `[VERIFIED LIVE: task-1541]`): **7,440 B/line** (`8` lines/block = `59,520` B), split into two `3,720`-byte halves `h0` (`1240×3`) and `h1` (`1240×3`):
     - **Front RGB:** `[h0[:,:,0], h1[:,:,1], h0[:,:,2]]` (requires `ImageOps.mirror`)
     - **Rear RGB:** `[h1[:,:,0], h0[:,:,1], h1[:,:,2]]` (no horizontal mirror)
-    - Requires **40 trailing blocks** after `EP 0x83 = 0x20` (vs 26 in simplex) so the downstream Rear CIS sensor clears the trailing edge (`host_test/standalone_duplex_raw.bin` -> `100` blocks, `1240×800` RGB Front & Rear).
+    - Requires **40 trailing blocks** after `EP 0x83 = 0x20` (vs 26 in simplex) so the downstream Rear CIS sensor clears the trailing edge (captured `standalone_duplex_raw.bin`: `100` blocks, `1240×800` RGB Front & Rear; scan output, not committed — regenerate with `driver/d600_driver.py --duplex`).
   - **Grayscale & BW (`[VERIFIED LIVE: docuaction_300_bw.pcapng, docuaction_duplex_300_gray.pcapng, Linux libusb-1.0]`):**
-    - Hardware switches `Reg 0x04: 0x22 -> 0x2A` (along with mode-specific exposure/gain/shading tables in `host_test/exact_300_gray_sequence.json` and `host_test/exact_duplex_300_gray_sequence.json`), returning **8-bit Grayscale** (`0x26C0`: `9,728 + 192 = 9,920` B/block in Simplex; `0x4D80`: `19,456 + 384 = 19,840` B/block in Duplex, split per line into `1,240` B Front + `1,240` B Rear). 1-bit BW thresholding is performed in PC software (`d600_image.py --bw`).
+    - Hardware switches `Reg 0x04: 0x22 -> 0x2A` (along with mode-specific exposure/gain/shading tables in `driver/exact_300_gray_sequence.json` and `driver/exact_duplex_300_gray_sequence.json`), returning **8-bit Grayscale** (`0x26C0`: `9,728 + 192 = 9,920` B/block in Simplex; `0x4D80`: `19,456 + 384 = 19,840` B/block in Duplex, split per line into `1,240` B Front + `1,240` B Rear). 1-bit BW thresholding is performed in PC software (`d600_image.py --bw`).
   - **Brightness / Contrast / Gamma (`[VERIFIED: docuaction_300_color_maxbright.pcapng]`):**
     - **0 hardware registers change** when Brightness & Gamma are set to maximum (`bill_00013.png` is pure white while USB register writes are identical to default 300 DPI Color) — 100% PC-side LUT post-processing.
   - **600 DPI Color Simplex (`[VERIFIED LIVE: docuaction_600_color.pcapng, Linux libusb-1.0]`):**
     - **22 registers change** vs 300 DPI Color (`0x10..0x15` exposure doubled, `0x19:0x38, 0x1A:0x10, 0x1D:0x02, 0x31:0x58, 0x38:0x0A, 0x39:0xF0, 0x54..0x58, 0x75:0x00, 0x76:0x7E, 0x7D:0x01, 0x7F:0x10, 0xA6:0x04`).
     - Shading tables double to `2 × (30,208 + 512) = 30,720 B` each (`2,480` px width).
-    - Bulk IN blocks double to **`59,392 + 128 = 59,520 B`** (`2,480 px × 3 B × 8 lines/block`), verified live via `host_test/d600_driver.py --600dpi` (`166` blocks, `2480×1328` RGB in `host_test/standalone_600_scan.png`).
+    - Bulk IN blocks double to **`59,392 + 128 = 59,520 B`** (`2,480 px × 3 B × 8 lines/block`), verified live via `driver/d600_driver.py --600dpi` (`166` blocks, `2480×1328` RGB; scan output not committed — regenerate with `--600dpi`).
   - **600 DPI Duplex Color & Grayscale (`[VERIFIED LIVE: task-1820, task-1828]`):**
     - Uses `4 × (30,208 + 512)` shading tables and **80 trailing blocks** after `EP 0x83 = 0x20`.
     - **600 DPI Duplex Color (`--600dpi --duplex`):** `0x0082` `0000820000d10100` (`118,784 + 256 = 119,040 B/block`, `14,880 B/line`, `2,480` px width, same `h0`/`h1` de-interleave as 300 DPI Duplex Color). Verified live (`189` blocks, `2013×1305` / `2014×1304` RGB, reverse eject `659 ms`).
@@ -191,7 +202,7 @@
     - Hardware **does** support native Rear-only single-stream capture (`29,696 + 64 = 29,760 B/block`, `2 × (14,848 + 512)` shading tables) by toggling only 2 GPIO/lamp bits vs Front-only:
       - `Reg 0x6C`: `0x90 -> 0x10` (clear bit 7 `0x80` = Front CIS lamp OFF)
       - `Reg 0xA6`: `0x08 -> 0x0A` (set bit 1 `0x02` = Rear CIS lamp/channel ON)
-  - Standalone full-page verification (`host_test/test_stream_block1.py --max-blocks 400`): **400/400 blocks (11,904,000 B)** captured cleanly in `host_test/standalone_raw.bin` and decoded to `host_test/standalone_full_scan.png` (`1240×3200` RGB), matching `DocuAction` (`R/G/B ~ 223/231/221`).
+  - Standalone full-page verification (Phase 2 bench script, archive-only — see §0; `--max-blocks 400`): **400/400 blocks (11,904,000 B)** captured cleanly into `standalone_raw.bin` and decoded to `standalone_full_scan.png` (`1240×3200` RGB), matching `DocuAction` (`R/G/B ~ 223/231/221`).
 - **Image Orientation & Mirroring:**
   - CIS scans right-to-left. `Scanapi.ini` specifies `"DoMirrorImage"="1,1"`.
   - Acquired frame requires horizontal mirroring (`ImageOps.mirror`).
@@ -202,10 +213,10 @@
 
 | Protocol Element | Spec Source | Decompiled Code Confirmation | Hardware Live USB Confirmation |
 |---|---|---|---|
-| Base GL843 Registers | `docs/Scanapi.ini:5` | `ScanAPI.dll` (`apiRegister`) | `scan_full.pcapng` (Init frames 1–300) |
-| Duplex Enable | `docs/Scanapi.ini:110` | `api-snowman.md:62478` | Verified in duplex test |
-| Scan Button (`0x04`) | `docs/Scanapi.ini:25` | `api-snowman.md:119233` (IOCTL `0x80002008`) | `scan_full.pcapng` (frame 913, `EP 0x83`) |
-| Paper Sensor (`0x20`) | `docs/Scanapi.ini:24` | `api-snowman.md:119279` | `scan_full.pcapng` (frame 4686, `EP 0x83`) |
-| Settling Delay | `docs/Scanapi.ini:46` (`LoadDelay=680`) | `ScanAPI.dll` (`Sleep`) | `bite_sniff_5x.pcapng` (718 ms $\pm 20$ ms) |
-| Calibration Shading Tables | `docs/Scanapi.ini:278` | `api-snowman.md` (`03_scan_and_calibration`) | `scan_full.pcapng` (frames 1069, 1087, 14,848 B) |
-| Motor Acceleration Curve | `docs/Scanapi.ini:103` | `api-snowman.md` (`MotorControl`) | `motor_bite_real.bin` (512 B, SHA256: `6B0C0C...`) |
+| Base GL843 Registers | `Scanapi.ini:5` | `ScanAPI.dll` (`apiRegister`) | `scan_full.pcapng` (Init frames 1–300) |
+| Duplex Enable | `Scanapi.ini:110` | `api-snowman.md:62478` | Verified in duplex test |
+| Scan Button (`0x04`) | `Scanapi.ini:25` | `api-snowman.md:119233` (IOCTL `0x80002008`) | `scan_full.pcapng` (frame 913, `EP 0x83`) |
+| Paper Sensor (`0x20`) | `Scanapi.ini:24` | `api-snowman.md:119279` | `scan_full.pcapng` (frame 4686, `EP 0x83`) |
+| Settling Delay | `Scanapi.ini:46` (`LoadDelay=680`) | `ScanAPI.dll` (`Sleep`) | `bite_sniff_5x.pcapng` (718 ms $\pm 20$ ms) |
+| Calibration Shading Tables | `Scanapi.ini:278` | `api-snowman.md` (`03_scan_and_calibration`) | `scan_full.pcapng` (frames 1069, 1087, 14,848 B) |
+| Motor Acceleration Curve | `Scanapi.ini:103` | `api-snowman.md` (`MotorControl`) | `motor_bite_real.bin` (512 B, SHA256: `6B0C0C...`) |

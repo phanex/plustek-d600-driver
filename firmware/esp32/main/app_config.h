@@ -77,6 +77,11 @@ typedef struct {
     btn_rule_t btn_triple;
     bool btn_dry_run;
     uint16_t btn_window_ms;
+
+    /* Phase 4: LED idle reminder & Outbound-Only / On-Demand Admin UI */
+    uint16_t idle_remind_min;    /* 0 = disabled, default 15 */
+    bool     outbound_only;      /* If true, HTTP server is stopped during normal runtime */
+    uint16_t admin_timeout_min;  /* Auto-shutoff timeout for on-demand admin mode (default 10) */
 } app_config_t;
 
 esp_err_t app_config_init(void);

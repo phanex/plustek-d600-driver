@@ -1,0 +1,12 @@
+{
+  "id": "d600_esp32_phase4_hardening_20261205",
+  "type": "bugfix",
+  "status": "new",
+  "created": "2026-12-05",
+  "updated": "2026-12-05",
+  "summary": "Phase 4 hardening for ESP32-S3 firmware: supervisor stack/blocking health probe, uploader state leak, BOOT toggle + SoftAP teardown, debounce, atomic timestamps, TLS defaults, host test harness in CI, and documentation/provenance truth-up.",
+  "related_tracks": [
+    "esp32_s3_usb_host_firmware_20261203"
+  ],
+  "findings": 13
+}

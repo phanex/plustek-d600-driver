@@ -1,0 +1,46 @@
+menu "Plustek D600 Scanner Hardware"
+
+config D600_LED_ENABLE
+    bool "Enable Status LED feedback"
+    default y
+    help
+        Enable status LED indicator for ready, busy/uploading, error, admin setup, and idle reminder.
+
+config D600_LED_WS2812
+    bool "Use addressable WS2812 RGB LED (RMT)"
+    depends on D600_LED_ENABLE
+    default y
+    help
+        If enabled, drives a WS2812/SK6812 RGB LED via RMT (e.g. onboard GPIO48 on YD-ESP32-S3).
+        If disabled, drives a standard single-color GPIO LED.
+
+config D600_LED_GPIO
+    int "Status LED GPIO number"
+    depends on D600_LED_ENABLE
+    range 0 48
+    default 48
+    help
+        GPIO pin connected to the WS2812 data line or single-color LED.
+
+config D600_LED_ACTIVE_LOW
+    bool "Single-color LED is active-low"
+    depends on D600_LED_ENABLE && !D600_LED_WS2812
+    default n
+
+config D600_LED_BRIGHTNESS
+    int "WS2812 LED brightness (1-255)"
+    depends on D600_LED_ENABLE && D600_LED_WS2812
+    range 1 255
+    default 28
+    help
+        Global brightness cap for WS2812 so the indicator is clear without glaring.
+
+config D600_BOOT_BTN_GPIO
+    int "Setup / Factory Reset button GPIO (-1 to disable)"
+    range -1 48
+    default 0
+    help
+        GPIO for the board BOOT/Setup button (GPIO0 on ESP32-S3 DevKit).
+        Short press toggles Admin Web UI / SoftAP; hold 10s for factory reset.
+
+endmenu

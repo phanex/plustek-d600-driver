@@ -77,5 +77,5 @@ Firmware for ESP32-S3 is built automatically in GitHub Actions (`.github/workflo
 - `driver/` — Standalone cross-platform USB driver (`d600_driver.py`), image decoder/post-processor (`d600_image.py`), exact GL843 sequences (`exact_*_sequence.json`), motor intake curve (`motor_bite_real.bin`), and shading calibration payloads (`payloads*/`).
 - `docs/HARDWARE_SSOT.md` — Canonical Single Source of Truth for the GL843 register map, USB endpoints, timing, duplex byte de-interleaving, and sensor behavior.
 - `docs/ESP32_ARCHITECTURE.md` — ESP32-S3 hardware wiring, Wi-Fi/OTA Web UI, HTTP/HTTPS sidecar streaming contract, and Windows continuation guide.
-- `firmware/esp32/` — Standalone ESP32-S3 USB Host appliance firmware (4 MB PSRAM ring buffer, dual-OTA, NVS config, Web UI, `1x/2x/3x` button triggers, Return/Passthrough eject, and cross-platform `tools/mock_receiver.py`).
+- `firmware/esp32/` — Standalone ESP32-S3 USB Host appliance firmware (4 MB PSRAM ring buffer, dual-OTA, NVS config, Web UI, `1x/2x/3x` button triggers, Return/Passthrough eject, and the cross-platform `firmware/esp32/tools/mock_receiver.py`).
 - `99-plustek-d600.rules` — Linux `udev` permissions rule for `07b3:0c27`.

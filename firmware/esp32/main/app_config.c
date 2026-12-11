@@ -54,6 +54,14 @@ typedef struct {
     uint16_t btn_window_ms;
 } cfg_core_blob_t;
 
+#define P4_MAGIC 0x50343031UL /* "P401" */
+typedef struct {
+    uint32_t magic;
+    uint16_t idle_remind_min;
+    uint8_t  outbound_only;
+    uint16_t admin_timeout_min;
+} cfg_p4_blob_t;
+
 static app_config_t *s_cfg = NULL;
 static SemaphoreHandle_t s_mux = NULL;
 
@@ -125,6 +133,16 @@ static void set_defaults_locked(void)
     s_cfg->btn_triple = (btn_rule_t){ .action = BTN_ACT_EJECT, .side = SCAN_SIDE_FRONT, .dpi = 300, .color = SCAN_COLOR_RGB, .passthrough = false };
     s_cfg->btn_dry_run = false;
     s_cfg->btn_window_ms = 500;
+    s_cfg->idle_remind_min = 15;
+    s_cfg->outbound_only = false;
+    s_cfg->admin_timeout_min = 10;
+}
+
+static uint16_t clamp_u16(int val, uint16_t lo, uint16_t hi)
+{
+    if (val < (int)lo) return lo;
+    if (val > (int)hi) return hi;
+    return (uint16_t)val;
 }
 
 static uint16_t clamp_btn_window(int ms)
@@ -188,6 +206,15 @@ static esp_err_t save_locked(void)
     core->btn_window_ms = s_cfg->btn_window_ms;
 
     err = nvs_set_blob(h, "core5", core, sizeof(*core));
+    if (err == ESP_OK) {
+        cfg_p4_blob_t p4 = {
+            .magic = P4_MAGIC,
+            .idle_remind_min = s_cfg->idle_remind_min,
+            .outbound_only = s_cfg->outbound_only ? 1 : 0,
+            .admin_timeout_min = s_cfg->admin_timeout_min,
+        };
+        err = nvs_set_blob(h, "p4_cfg", &p4, sizeof(p4));
+    }
     if (err == ESP_OK) err = nvs_set_str(h, "ca_pem", s_cfg->tls_ca_pem);
     if (err == ESP_OK) err = nvs_set_str(h, "cli_cert", s_cfg->tls_client_cert);
     if (err == ESP_OK) err = nvs_set_str(h, "cli_key", s_cfg->tls_client_key);
@@ -360,6 +387,13 @@ esp_err_t app_config_init(void)
             ESP_LOGI(TAG, "Migrated v3 NVS config");
         }
         free(u);
+        cfg_p4_blob_t p4 = {0};
+        size_t p4_len = sizeof(p4);
+        if (nvs_get_blob(h, "p4_cfg", &p4, &p4_len) == ESP_OK && p4_len == sizeof(p4) && p4.magic == P4_MAGIC) {
+            s_cfg->idle_remind_min = clamp_u16(p4.idle_remind_min, 0, 1440);
+            s_cfg->outbound_only = (p4.outbound_only != 0);
+            s_cfg->admin_timeout_min = clamp_u16(p4.admin_timeout_min ? p4.admin_timeout_min : 10, 1, 120);
+        }
         load_nvs_str(h, "ca_pem", s_cfg->tls_ca_pem, sizeof(s_cfg->tls_ca_pem));
         load_nvs_str(h, "cli_cert", s_cfg->tls_client_cert, sizeof(s_cfg->tls_client_cert));
         load_nvs_str(h, "cli_key", s_cfg->tls_client_key, sizeof(s_cfg->tls_client_key));
@@ -497,6 +531,15 @@ esp_err_t app_config_update_json(const char *json_str, size_t len)
     cJSON *bw = cJSON_GetObjectItemCaseSensitive(root, "btn_window_ms");
     if (cJSON_IsNumber(bw)) s_cfg->btn_window_ms = clamp_btn_window(bw->valueint);
 
+    cJSON *irm = cJSON_GetObjectItemCaseSensitive(root, "idle_remind_min");
+    if (cJSON_IsNumber(irm)) s_cfg->idle_remind_min = clamp_u16(irm->valueint, 0, 1440);
+
+    cJSON *ob = cJSON_GetObjectItemCaseSensitive(root, "outbound_only");
+    if (cJSON_IsBool(ob)) s_cfg->outbound_only = cJSON_IsTrue(ob);
+
+    cJSON *atm = cJSON_GetObjectItemCaseSensitive(root, "admin_timeout_min");
+    if (cJSON_IsNumber(atm)) s_cfg->admin_timeout_min = clamp_u16(atm->valueint, 1, 120);
+
     esp_err_t err = save_locked();
     xSemaphoreGive(s_mux);
     cJSON_Delete(root);
@@ -554,6 +597,9 @@ char *app_config_to_json(void)
     cJSON_AddItemToObject(root, "btn_triple", btn_rule_to_json(&s_cfg->btn_triple));
     cJSON_AddBoolToObject(root, "btn_dry_run", s_cfg->btn_dry_run);
     cJSON_AddNumberToObject(root, "btn_window_ms", s_cfg->btn_window_ms);
+    cJSON_AddNumberToObject(root, "idle_remind_min", s_cfg->idle_remind_min);
+    cJSON_AddBoolToObject(root, "outbound_only", s_cfg->outbound_only);
+    cJSON_AddNumberToObject(root, "admin_timeout_min", s_cfg->admin_timeout_min);
     xSemaphoreGive(s_mux);
 
     char *out = cJSON_PrintUnformatted(root);

@@ -18,14 +18,20 @@
 - [x] Task 3.2: Evaluate USB 1.1 Full-Speed bandwidth limits for 300 DPI Duplex and 600 DPI Simplex modes. `[VERIFIED LIVE over HTTPS chunked upload: Duplex 300 Color 261 KB/s, Simplex 600 Color 247 KB/s, Duplex 300 Gray 174 KB/s, Duplex 600 Color 171 KB/s, Duplex 600 Gray 196 KB/s]`
 - [x] Task 3.3: Implement output transport (SD card / Wi-Fi / serial or JPEG encoding). `[VERIFIED LIVE: 16MB Dual-OTA (ota_0->ota_1 tested), NVS config, Wi-Fi STA+SoftAP, Web UI + REST API, 4MB PSRAM ring + Core-1 chunked HTTP/HTTPS uploader with CA/mTLS/auth, and cross-platform mock_receiver.py -> d600_image.py]`
 
-## Phase 4: Hardware LEDs, ESP32 GPIO Buttons & On-Demand Admin Mode (Planned)
-- [ ] Task 4.1: Status LED Feedback (`status_led.{h,c}`, configurable GPIO / WS2812 RGB or single LED via Kconfig)
-  - Encode scanner & network state via LED color/blink patterns (`Disconnected`, `SoftAP Setup`, `Armed`, `Clamped`, `Biting / Scanning / Uploading`, `Error`).
-  - Flash confirmation pulses (`1x` / `2x` / `3x`) when button presses register.
-- [ ] Task 4.2: ESP32 Hardware GPIO Buttons (`BOOT` `GPIO0` + optional external pins via Kconfig)
-  - Debounced GPIO input supporting quick press vs held recovery action without conflicting with the scanner's own `EP 0x83` `1x/2x/3x` button.
-  - Hold `BOOT` (`~3 s`) to force SoftAP + Admin UI (ESP3D-style failsafe provisioning); optional long factory-reset hold (`~10 s`) or enclosure preset/eject trigger.
-- [ ] Task 4.3: Outbound-Only Mode & On-Demand Web/AP Setup Mode (`web_server_stop` / timeout)
-  - Add NVS option for **Outbound-Only Runtime** (Web UI `httpd` disabled during normal scanning; ESP32 only initiates outbound HTTP/HTTPS `POST` uploads to `upload_url`).
-  - Pressing the ESP32 setup button (or scanner `Setup Wi-Fi` button action) starts the HTTP admin server (and optional `D600-Scanner` SoftAP at `192.168.4.1`) with an inactivity auto-shutoff timer (e.g. `10 min`) or button toggle off.
-  - Keep existing automatic ESP3D-style SoftAP fallback (`wifi_mgr.c`) when `wifi_ssid` is blank or STA fails for `> 15 s`.
+## Phase 4: Hardware LEDs, ESP32 GPIO Buttons & On-Demand Admin Mode
+
+> **Status: `[~]` — implemented, NOT compiled and NOT run on hardware.**
+> The Phase 4 sources were written *after* the last green CI build (`47425395782`, 2026-12-04 21:07Z, commit `2ddb7d6`). `status_led.c.obj` is absent from `firmware/esp32/build/esp-idf/main/CMakeFiles/__idf_main.dir/` and `.ninja_log` contains no `status_led` / `Kconfig.projbuild` / `p4_cfg` entry, so ESP-IDF has never seen this code. Markers stay `[~]` until CI supplies a run id **and** the maintainer supplies a hardware note.
+>
+> Hardening, tests and evidence: [`../d600_esp32_phase4_hardening_20261205/`](../d600_esp32_phase4_hardening_20261205/index.md)
+
+- [~] Task 4.1: Status LED Feedback (`status_led.{h,c}`, `Kconfig.projbuild` for WS2812 RGB via RMT or single GPIO LED)
+  - Encode practical states: Ready (USB + Wi-Fi + Server OK), Busy/Uploading, Admin/SoftAP, Error (USB/Wi-Fi/Server unreachable or upload failed), and `idle_remind_min` power-off beacon.
+  - Flash result (`1.5 s` green on `HTTP 200` / `3 s` red on failure) + periodic 20 s server health probe (`uploader_probe_health`).
+  - *Known defects:* the health probe runs on the 4096 B supervisor stack and blocks it up to 8 s (F-01, F-02); `s_flash_until_us` is a non-atomic 64-bit read on a 32-bit core (F-07).
+- [~] Task 4.2: ESP32 Hardware `BOOT` (`GPIO0`) Button
+  - Debounced `GPIO0` input: short press toggles on-demand Admin Web UI + SoftAP, `3 s` hold forces Admin UI + SoftAP, `10 s` hold triggers NVS factory reset + reboot.
+  - *Known defects:* no actual debounce and a 250 ms poll against a 50 ms threshold (F-06); the short-press toggle is gated on `outbound_only`, so with factory defaults the second press is a no-op (F-04); leaving admin mode never tears the SoftAP down (F-05).
+- [~] Task 4.3: Outbound-Only Mode & On-Demand Web/AP Setup Mode (`web_server_stop` / `admin_timeout_min`)
+  - Added NVS + Web UI options (`outbound_only`, `admin_timeout_min`, `idle_remind_min`) with automatic `httpd_stop` after inactivity.
+  - *Known defects:* the inactivity auto-shutoff is also gated on `outbound_only` (F-04); `s_last_http_us` is a non-atomic 64-bit read (F-07).

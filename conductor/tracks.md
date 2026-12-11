@@ -9,3 +9,11 @@
 
 - [ ] **Track: ESP32-S3 USB Host Scanner Firmware**
   *Link: [./tracks/esp32_s3_usb_host_firmware_20261203/index.md](./tracks/esp32_s3_usb_host_firmware_20261203/index.md)*
+
+- [ ] **Track: D600 Docker Sidecar, Post-Processing & LLM OCR Pipeline**
+  *Link: [./tracks/d600_docker_sidecar_pipeline_20261210/index.md](./tracks/d600_docker_sidecar_pipeline_20261210/index.md)*
+  *Status: Phases 1–3 verified live. Phase 4 (`[~]`) implemented but never compiled or run — see the hardening track.*
+
+- [~] **Track: ESP32-S3 Phase 4 Hardening & Documentation Truth-Up**
+  *Link: [./tracks/d600_esp32_phase4_hardening_20261205/index.md](./tracks/d600_esp32_phase4_hardening_20261205/index.md)*
+  *Status: `[~]` in progress. Documentation truth-up (Phase 4) delivered; CI baseline, host test harness and firmware fixes pending.*

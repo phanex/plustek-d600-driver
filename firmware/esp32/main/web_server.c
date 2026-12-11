@@ -21,10 +21,18 @@
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 static const char *TAG = "web_srv";
+static httpd_handle_t s_srv = NULL;
+static volatile int64_t s_last_http_us = 0;
+
+static void touch_http(void)
+{
+    s_last_http_us = esp_timer_get_time();
+}
 
 static const char INDEX_HTML[] =
 "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
@@ -148,7 +156,11 @@ static const char INDEX_HTML[] =
 "<div><label class='lbl'>Wi-Fi SSID</label><input id='wifi_ssid'></div>"
 "<div><label class='lbl'>Wi-Fi Password <span id='wps'></span></label><input id='wifi_pass' type='password' placeholder='Leave blank to keep'></div></div>"
 "<div><label class='lbl'>Device Hostname</label><input id='hostname'></div>"
-"<div class='actions'><button class='btn' onclick='saveWifi()'>Save Wi-Fi &amp; Reconnect</button>"
+"<div class='row2'>"
+"<div><label class='lbl'>Idle Reminder (min, 0=off)</label><input id='idle_remind_min' type='number' min='0' max='1440'></div>"
+"<div><label class='lbl'>Admin Auto-Off (min)</label><input id='admin_timeout_min' type='number' min='1' max='120'></div></div>"
+"<label class='chk'><input type='checkbox' id='outbound_only'> Outbound-Only mode (Web UI off until BOOT button)</label>"
+"<div class='actions'><button class='btn' onclick='saveWifi()'>Save System &amp; Wi-Fi</button>"
 "<span class='note' id='m_wifi'></span></div>"
 "<div style='border-top:1px solid var(--bd);padding-top:12px'>"
 "<label class='lbl'>Firmware Update</label>"
@@ -207,8 +219,11 @@ static const char INDEX_HTML[] =
 "async function testConn(){setMsg('m_side','Testing connection…');const r=await postJson('/api/test_connection',{});"
 "setMsg('m_side',r.data.msg||(r.ok?'Connected':'Failed'),!r.ok);}"
 "async function saveWifi(){const r=await postJson('/api/config',{wifi_ssid:document.getElementById('wifi_ssid').value,"
-"wifi_pass:document.getElementById('wifi_pass').value,hostname:document.getElementById('hostname').value});"
-"setMsg('m_wifi',r.ok?'Saved — reconnecting Wi-Fi…':'Save failed',!r.ok);loadCfg();}"
+"wifi_pass:document.getElementById('wifi_pass').value,hostname:document.getElementById('hostname').value,"
+"idle_remind_min:+document.getElementById('idle_remind_min').value||0,"
+"admin_timeout_min:+document.getElementById('admin_timeout_min').value||10,"
+"outbound_only:document.getElementById('outbound_only').checked});"
+"setMsg('m_wifi',r.ok?'Saved':'Save failed',!r.ok);loadCfg();}"
 "async function resetCfg(){if(!confirm('Reset all scanner settings to defaults?'))return;"
 "await fetch('/api/config/reset',{method:'POST'});loadCfg();setMsg('m_wifi','Settings reset');}"
 "function doOta(){const f=document.getElementById('otaf').files[0];if(!f)return;"
@@ -224,6 +239,9 @@ static const char INDEX_HTML[] =
 "setRuleUI('b1',c.btn_single);setRuleUI('b2',c.btn_double);setRuleUI('b3',c.btn_triple);togB();"
 "document.getElementById('btn_window_ms').value=c.btn_window_ms||500;"
 "document.getElementById('btn_dry_run').checked=!!c.btn_dry_run;"
+"document.getElementById('idle_remind_min').value=(c.idle_remind_min!==undefined)?c.idle_remind_min:15;"
+"document.getElementById('admin_timeout_min').value=c.admin_timeout_min||10;"
+"document.getElementById('outbound_only').checked=!!c.outbound_only;"
 "document.getElementById('tls_mode').value=c.tls_skip_verify?'skip':((c.tls_ca_pem||c.tls_client_cert||c.tls_client_key_set)?'custom':'std');toggleTls();"
 "document.getElementById('wps').textContent=c.wifi_pass_set?'· saved':'';document.getElementById('ats').textContent=c.auth_token_set?'· saved':'';"
 "document.getElementById('cks').textContent=c.tls_client_key_set?'· saved':'';}"
@@ -239,11 +257,12 @@ static const char INDEX_HTML[] =
 "if(d.last_gesture){bp.textContent='Button: '+d.last_gesture;bp.style.display='inline-block';"
 "clearTimeout(bTmr);bTmr=setTimeout(()=>{bp.style.display='none';},4000);}}"
 "let parts=[];if(busy&&d.detail)parts.push(d.detail);"
+"else if(!busy&&!d.server_ok)parts.push('Server unreachable');"
 "else if(!busy&&d.last_bytes)parts.push(d.last_mode_name+' · '+d.last_msg);"
 "sub.textContent=parts.join(' · ');"
 "document.getElementById('bscan').disabled=busy||!d.usb_connected;document.getElementById('beject').disabled=busy||!d.usb_connected;"
 "document.getElementById('bstop').style.display=busy?'inline-block':'none';"
-"document.getElementById('diag').textContent=`IP: ${d.sta_ip||d.ap_ip} | Signal: ${d.rssi} dBm | USB: ${d.usb_connected?'OK':'No'} | Sensor: R41=0x${d.reg41} B21=0x${d.bank21} | Slot: ${d.running_part} (${d.app_version})`;"
+"document.getElementById('diag').textContent=`IP: ${d.sta_ip||d.ap_ip} | Signal: ${d.rssi} dBm | USB: ${d.usb_connected?'OK':'No'} | Server: ${d.server_ok?'OK':'Fail'} | Sensor: R41=0x${d.reg41} B21=0x${d.bank21} | Slot: ${d.running_part} (${d.app_version})`;"
 "}catch(e){}}"
 "loadCfg();refresh();setInterval(refresh,600);"
 "</script></body></html>";
@@ -280,6 +299,7 @@ static char *read_req_body(httpd_req_t *req, size_t max_len, size_t *out_len)
 
 static esp_err_t handle_index(httpd_req_t *req)
 {
+    touch_http();
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     return httpd_resp_send(req, INDEX_HTML, HTTPD_RESP_USE_STRLEN);
 }
@@ -334,6 +354,9 @@ static esp_err_t handle_get_status(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "gesture_count", (double)st.gesture_count);
     cJSON_AddBoolToObject(root, "snapshot_ready", st.snapshot_ready);
     cJSON_AddNumberToObject(root, "snapshot_bytes", (double)st.snapshot_bytes);
+    cJSON_AddBoolToObject(root, "server_ok", st.server_ok);
+    cJSON_AddBoolToObject(root, "admin_active", st.admin_active);
+    cJSON_AddBoolToObject(root, "idle_reminded", st.idle_reminded);
 
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
@@ -353,6 +376,7 @@ static esp_err_t handle_get_config(httpd_req_t *req)
 
 static esp_err_t handle_post_config(httpd_req_t *req)
 {
+    touch_http();
     size_t len = 0;
     char *body = read_req_body(req, 16384, &len);
     if (!body) return send_json_str(req, "{\"error\":\"invalid body\"}", 400);
@@ -420,6 +444,7 @@ static esp_err_t handle_cmd_scan(httpd_req_t *req)
     free(cfg);
 
     if (req->content_len > 0) {
+        touch_http();
         size_t len = 0;
         char *body = read_req_body(req, 1024, &len);
         if (body) {
@@ -486,6 +511,7 @@ static esp_err_t handle_cmd_eject(httpd_req_t *req)
 
     uint32_t steps = 0;
     if (req->content_len > 0) {
+        touch_http();
         size_t len = 0;
         char *body = read_req_body(req, 512, &len);
         if (body) {
@@ -543,6 +569,18 @@ static void reboot_task(void *arg)
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(600));
     esp_restart();
+}
+
+static esp_err_t handle_get_logs(httpd_req_t *req)
+{
+    touch_http();
+    char *buf = malloc(16384);
+    if (!buf) return send_json_str(req, "{\"error\":\"oom\"}", 500);
+    size_t n = scanner_app_copy_logs(buf, 16384);
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    esp_err_t rc = httpd_resp_send(req, buf, (ssize_t)n);
+    free(buf);
+    return rc;
 }
 
 static esp_err_t handle_ota_post(httpd_req_t *req)
@@ -612,6 +650,9 @@ static esp_err_t handle_ota_post(httpd_req_t *req)
 
 esp_err_t web_server_start(void)
 {
+    touch_http();
+    if (s_srv != NULL) return ESP_OK;
+
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.max_uri_handlers = 14;
@@ -634,12 +675,35 @@ esp_err_t web_server_start(void)
         { .uri = "/api/eject",          .method = HTTP_POST, .handler = handle_cmd_eject },
         { .uri = "/api/stop",           .method = HTTP_POST, .handler = handle_cmd_stop },
         { .uri = "/api/last_scan.bin",  .method = HTTP_GET,  .handler = handle_last_scan },
+        { .uri = "/api/logs",           .method = HTTP_GET,  .handler = handle_get_logs },
         { .uri = "/api/ota",            .method = HTTP_POST, .handler = handle_ota_post },
     };
 
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
         httpd_register_uri_handler(srv, &uris[i]);
     }
+    s_srv = srv;
     ESP_LOGI(TAG, "Web server started on port %u", cfg.server_port);
     return ESP_OK;
+}
+
+esp_err_t web_server_stop(void)
+{
+    if (!s_srv) return ESP_OK;
+    esp_err_t err = httpd_stop(s_srv);
+    if (err == ESP_OK) {
+        s_srv = NULL;
+        ESP_LOGI(TAG, "Web server stopped (Outbound-Only mode)");
+    }
+    return err;
+}
+
+bool web_server_is_running(void)
+{
+    return s_srv != NULL;
+}
+
+int64_t web_server_last_activity_us(void)
+{
+    return s_last_http_us;
 }

@@ -55,6 +55,11 @@ typedef struct {
     /* Last scan PSRAM snapshot (available for direct GET /api/last_scan.bin) */
     bool              snapshot_ready;
     size_t            snapshot_bytes;
+
+    /* Phase 4: Health, Admin UI & Idle reminder state */
+    bool              server_ok;
+    bool              admin_active;
+    bool              idle_reminded;
 } scanner_app_status_t;
 
 void scanner_app_get_status(scanner_app_status_t *out);
@@ -78,6 +83,7 @@ esp_err_t scanner_app_cmd_eject(uint32_t reverse_steps, bool passthrough);
 esp_err_t scanner_app_cmd_stop(void);
 
 const char *scanner_state_name(scanner_state_t st);
+size_t scanner_app_copy_logs(char *dst, size_t max_len);
 
 #ifdef __cplusplus
 }

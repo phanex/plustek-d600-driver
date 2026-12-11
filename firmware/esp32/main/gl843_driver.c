@@ -779,6 +779,7 @@ esp_err_t gl843_execute_eject_steps(const gl843_mode_profile_t *prof, uint32_t b
         0x3E, (uint8_t)((steps >> 8) & 0xFF),
         0x3F, (uint8_t)(steps & 0xFF),
     };
+    ESP_LOGI(TAG, "Eject steps=%" PRIu32 " (reg02=0x%02X)", steps, ej_regs[1]);
     ESP_RETURN_ON_ERROR(gl843_ctrl_out(GL843_BREQ_BLOCK, GL843_WVAL_WRITE_REG, 0, ej_regs, sizeof(ej_regs)), TAG, "ej regs");
     ESP_RETURN_ON_ERROR(gl843_read_ext(GL843_EXTBANK_SCAN_POLL, NULL), TAG, "ej ext5");
 
@@ -844,9 +845,12 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
             while (xQueueReceive(s_int_queue, &irq_byte, 0) == pdTRUE) {
                 ESP_LOGI(TAG, "EP 0x83 Event: 0x%02X at block %" PRIu32, irq_byte, block_idx);
                 if ((irq_byte & GL843_INT_ADF_SENSOR) != 0 && block_idx >= 10) {
+                    uint8_t dbg_r41 = 0xFF, dbg_b21 = 0xFF;
+                    gl843_poll_status_reg(&dbg_r41);
+                    gl843_read_ext(GL843_EXTBANK_GPIOB, &dbg_b21);
                     trailing_left = (int32_t)prof->trailing_blocks;
-                    ESP_LOGI(TAG, "Trailing edge cleared sensor! Reading %u trailing blocks...",
-                             prof->trailing_blocks);
+                    ESP_LOGI(TAG, "EP 0x83 0x20 at blk=%" PRIu32 " (R41=0x%02X B21=0x%02X), reading %u trailing...",
+                             block_idx, dbg_r41, dbg_b21, prof->trailing_blocks);
                     break;
                 }
             }

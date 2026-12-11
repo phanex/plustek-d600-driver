@@ -39,6 +39,12 @@ esp_err_t uploader_wait_done(uint32_t timeout_ms, uploader_result_t *out_res);
  */
 esp_err_t uploader_test_connection(int *out_http_status, char *out_msg, size_t msg_len);
 
+/**
+ * Return cached server reachability (updated by uploads and periodic health probes).
+ */
+bool uploader_is_server_ok(void);
+void uploader_probe_health(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -13,10 +13,14 @@
 *.pem
 *.key
 scans/
+out/
 
 # Python & IDE caches
 __pycache__/
 *.py[cod]
+.venv/
+sidecar/.venv/
+.pytest_cache/
 .vscode/
 .idea/
 *.log
