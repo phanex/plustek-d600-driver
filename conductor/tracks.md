@@ -1,6 +1,9 @@
 # Tracks Registry
 
 ---
+- [ ] **Track: D600 Short-Media EOP & Reverse Eject Calibration (DocuAction Capture)**
+  *Link: [./tracks/d600_eop_eject_calibration_20261211/index.md](./tracks/d600_eop_eject_calibration_20261211/index.md)*
+
 - [x] **Track: Plustek D600 Simplex Protocol Replay & Host Replay**
   *Link: [./tracks/d600_protocol_replay_and_esp32_firmware_20261113/index.md](./tracks/d600_protocol_replay_and_esp32_firmware_20261113/index.md)*
 
