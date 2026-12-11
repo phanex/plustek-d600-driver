@@ -5,6 +5,7 @@
 #ifndef STATUS_LED_H
 #define STATUS_LED_H
 
+#include <stdbool.h>
 #include "esp_err.h"
 
 #ifdef __cplusplus
