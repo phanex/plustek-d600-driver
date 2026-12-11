@@ -836,8 +836,6 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
     esp_err_t err = ESP_OK;
     uint32_t blocks_read = 0;
     int32_t trailing_left = -1;
-    uint32_t extra_trailing = 0;
-    uint8_t black_streak = 0;
 
     if (start_interrupt_watch() != ESP_OK) {
         ESP_LOGW(TAG, "Failed to start EP 0x83 interrupt watch (will stop at max_blocks)");
@@ -887,19 +885,18 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
 
         blocks_read = block_idx;
 
-        uint8_t min_p = 255, max_p = 0;
-        uint64_t sum_p = 0;
-        for (size_t k = 0; k < prof->pix_len; k++) {
-            uint8_t p = pix_buf[k];
-            if (p < min_p) min_p = p;
-            if (p > max_p) max_p = p;
-            sum_p += p;
-        }
-        double mean_p = (double)sum_p / prof->pix_len;
-        if (block_idx == 1 || (block_idx % 25) == 0 || trailing_left >= 0 || extra_trailing > 0) {
+        if (block_idx == 1 || (block_idx % 25) == 0 || trailing_left >= 0) {
+            uint8_t min_p = 255, max_p = 0;
+            uint64_t sum_p = 0;
+            for (size_t k = 0; k < prof->pix_len; k++) {
+                uint8_t p = pix_buf[k];
+                if (p < min_p) min_p = p;
+                if (p > max_p) max_p = p;
+                sum_p += p;
+            }
             ESP_LOGI(TAG, "Block %03" PRIu32 "/%03" PRIu32 " | %u B in %" PRId64 " ms | Pixels min=%u max=%u mean=%.1f",
                      block_idx, max_blocks, (unsigned)(prof->pix_len + prof->st_len), dt_ms,
-                     min_p, max_p, mean_p);
+                     min_p, max_p, (double)sum_p / prof->pix_len);
         }
 
         if (block_cb) {
@@ -912,18 +909,8 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
         if (trailing_left >= 0) {
             trailing_left--;
             if (trailing_left <= 0) {
-                if (mean_p <= 5.0) {
-                    black_streak++;
-                } else {
-                    black_streak = 0;
-                }
-                if (black_streak >= 2 || extra_trailing >= 130U) {
-                    ESP_LOGI(TAG, "Dynamic end-of-page reached at block %" PRIu32 " (extra=%" PRIu32 ", mean=%.1f)!",
-                             block_idx, extra_trailing, mean_p);
-                    break;
-                }
-                extra_trailing++;
-                trailing_left = 1;
+                ESP_LOGI(TAG, "Dynamic end-of-page reached at block %" PRIu32 "!", block_idx);
+                break;
             }
         }
     }

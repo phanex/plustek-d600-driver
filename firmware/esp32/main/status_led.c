@@ -94,8 +94,11 @@ static void status_led_task(void *arg)
                 case LED_PAT_BOOT:
                     r = 40; g = 40; b = 60;
                     break;
+                case LED_PAT_IDLE:
+                    r = 55; g = 55; b = 55;
+                    break;
                 case LED_PAT_READY:
-                    r = 0; g = 180; b = 20;
+                    r = 0; g = 220; b = 20;
                     break;
                 case LED_PAT_BUSY: {
                     bool on = ((tick / 3U) % 2U) == 0U; /* ~150ms on/off */

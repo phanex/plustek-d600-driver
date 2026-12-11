@@ -112,6 +112,7 @@ static volatile bool s_stop_requested = false;
 static volatile bool s_active_upload = false;
 static volatile int64_t s_last_activity_us = 0;
 static volatile bool s_admin_ondemand = false;
+static volatile bool s_probe_now = false;
 
 static void touch_activity(void)
 {
@@ -610,7 +611,9 @@ static void supervisor_task(void *arg)
 
         bool busy = (st == SCANNER_STATE_BITING || st == SCANNER_STATE_SCANNING ||
                      st == SCANNER_STATE_UPLOADING || st == SCANNER_STATE_EJECTING);
-        if (!busy && wst.sta_connected && (last_probe_us == 0 || (now_us - last_probe_us) >= 20000000LL)) {
+        if (!busy && wst.sta_connected &&
+            (s_probe_now || last_probe_us == 0 || (now_us - last_probe_us) >= 20000000LL)) {
+            s_probe_now = false;
             last_probe_us = now_us;
             uploader_probe_health();
         }
@@ -633,13 +636,15 @@ static void supervisor_task(void *arg)
         s_st.idle_reminded = idle_reminded;
         xSemaphoreGive(s_st_mux);
 
-        led_pattern_t pat = LED_PAT_READY;
+        led_pattern_t pat = LED_PAT_IDLE;
         if (busy) {
             pat = LED_PAT_BUSY;
         } else if (wst.ap_active || (cfg && cfg->outbound_only && s_admin_ondemand)) {
             pat = LED_PAT_ADMIN_AP;
         } else if (!usb_ok || !wst.sta_connected || !srv_ok || st == SCANNER_STATE_ERROR || last_err_bad) {
             pat = LED_PAT_ERROR;
+        } else if (st == SCANNER_STATE_PAPER_CLAMPED) {
+            pat = LED_PAT_READY;
         } else if (idle_reminded) {
             pat = LED_PAT_IDLE_REMIND;
         }
@@ -777,6 +782,7 @@ void app_main(void)
                 set_state_detail(SCANNER_STATE_BITING, "Feeding rollers");
                 if (gl843_execute_bite() == ESP_OK) {
                     set_ready_state(true);
+                    s_probe_now = true;
                     click_count = 0;
                 } else {
                     gl843_safe_stop();

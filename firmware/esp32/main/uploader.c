@@ -28,7 +28,7 @@ static volatile gl843_scan_mode_t s_mode = GL843_MODE_SIMPLEX_300_COLOR;
 static volatile scan_side_t s_side = SCAN_SIDE_FRONT;
 static volatile scan_color_t s_color = SCAN_COLOR_RGB;
 static uploader_result_t s_res = {0};
-static volatile bool s_server_ok = true;
+static volatile bool s_server_ok = false;
 static volatile bool s_uploading = false;
 
 static void configure_http_client(esp_http_client_config_t *hcfg, const app_config_t *cfg,
@@ -40,6 +40,10 @@ static void configure_http_client(esp_http_client_config_t *hcfg, const app_conf
     hcfg->timeout_ms = 15000;
     hcfg->buffer_size = 4096;
     hcfg->buffer_size_tx = 4096;
+    hcfg->keep_alive_enable = true;
+    hcfg->keep_alive_idle = 15;
+    hcfg->keep_alive_interval = 5;
+    hcfg->keep_alive_count = 3;
 
     if (strncmp(cfg->upload_url, "https://", 8) == 0) {
         if (cfg->tls_skip_verify) {

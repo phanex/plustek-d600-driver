@@ -14,7 +14,8 @@ extern "C" {
 
 typedef enum {
     LED_PAT_BOOT = 0,
-    LED_PAT_READY,        /* USB + Wi-Fi + Server OK */
+    LED_PAT_IDLE,         /* USB + Wi-Fi OK, waiting for paper (dim white) */
+    LED_PAT_READY,        /* Paper clamped + server connection verified (solid green) */
     LED_PAT_BUSY,         /* Biting / Scanning / Uploading / Ejecting */
     LED_PAT_ADMIN_AP,     /* Setup / SoftAP / On-demand Admin UI active */
     LED_PAT_ERROR,        /* USB disconnected, Wi-Fi down, or server unreachable */
