@@ -4,6 +4,7 @@
  */
 
 #include "gl843_driver.h"
+#include "app_config.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -762,13 +763,26 @@ esp_err_t gl843_execute_eject_steps(const gl843_mode_profile_t *prof, uint32_t b
     ESP_RETURN_ON_ERROR(gl843_read_ext(GL843_EXTBANK_SCAN_POLL, NULL), TAG, "ej ext4");
 
     uint32_t per_blk = prof->is_600dpi ? 19U : 38U;
+    uint32_t extra = 1300U;
+    app_config_t *cal = calloc(1, sizeof(app_config_t));
+    if (cal) {
+        app_config_get(cal);
+        if (cal->eject_per_blk > 0) {
+            per_blk = prof->is_600dpi ? (cal->eject_per_blk / 2U) : cal->eject_per_blk;
+            if (per_blk == 0) per_blk = 1;
+        }
+        if (cal->eject_extra_steps > 0) {
+            extra = cal->eject_extra_steps;
+        }
+        free(cal);
+    }
     uint32_t steps;
     if (steps_override > 0) {
         steps = steps_override;
     } else if (passthrough) {
         steps = 2500U; /* Forward past CIS & rear exit pinch rollers */
     } else {
-        steps = blocks_read * per_blk + 1300U;
+        steps = blocks_read * per_blk + extra;
         if (steps < 3000U) steps = 3000U;
     }
     if (steps > 0xFFFFFFU) steps = 0xFFFFFFU;
@@ -841,18 +855,23 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
         ESP_LOGW(TAG, "Failed to start EP 0x83 interrupt watch (will stop at max_blocks)");
     }
 
+    uint16_t trailing_cfg = prof->trailing_blocks;
+    app_config_t *tcal = calloc(1, sizeof(app_config_t));
+    if (tcal) {
+        app_config_get(tcal);
+        if (tcal->trailing_blocks > 0) trailing_cfg = tcal->trailing_blocks;
+        free(tcal);
+    }
+
     for (uint32_t block_idx = 1; block_idx <= max_blocks; block_idx++) {
         if (trailing_left < 0) {
             uint8_t irq_byte = 0;
             while (xQueueReceive(s_int_queue, &irq_byte, 0) == pdTRUE) {
                 ESP_LOGI(TAG, "EP 0x83 Event: 0x%02X at block %" PRIu32, irq_byte, block_idx);
                 if ((irq_byte & GL843_INT_ADF_SENSOR) != 0 && block_idx >= 10) {
-                    uint8_t dbg_r41 = 0xFF, dbg_b21 = 0xFF;
-                    gl843_poll_status_reg(&dbg_r41);
-                    gl843_read_ext(GL843_EXTBANK_GPIOB, &dbg_b21);
-                    trailing_left = (int32_t)prof->trailing_blocks;
-                    ESP_LOGI(TAG, "EP 0x83 0x20 at blk=%" PRIu32 " (R41=0x%02X B21=0x%02X), reading %u trailing...",
-                             block_idx, dbg_r41, dbg_b21, prof->trailing_blocks);
+                    trailing_left = (int32_t)trailing_cfg;
+                    ESP_LOGI(TAG, "EP 0x83 0x20 at blk=%" PRIu32 ", reading %u trailing...",
+                             block_idx, trailing_cfg);
                     break;
                 }
             }
