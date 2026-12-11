@@ -801,6 +801,8 @@ esp_err_t gl843_execute_eject_steps(const gl843_mode_profile_t *prof, uint32_t b
     ESP_RETURN_ON_ERROR(gl843_ctrl_out(GL843_BREQ_BLOCK, GL843_WVAL_WRITE_REG, 0, r0f01, sizeof(r0f01)), TAG, "ej 0f01");
     ESP_RETURN_ON_ERROR(gl843_read_ext(GL843_EXTBANK_SCAN_POLL, NULL), TAG, "ej ext10");
 
+    /* Give GL843 motor controller time to latch MOTOR_BUSY=1 before polling for idle */
+    vTaskDelay(pdMS_TO_TICKS(50));
     int64_t t0 = esp_timer_get_time();
     while ((esp_timer_get_time() - t0) < 8000000LL) {
         uint8_t st = 0xFF;
@@ -834,6 +836,8 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
     esp_err_t err = ESP_OK;
     uint32_t blocks_read = 0;
     int32_t trailing_left = -1;
+    uint32_t extra_trailing = 0;
+    uint8_t black_streak = 0;
 
     if (start_interrupt_watch() != ESP_OK) {
         ESP_LOGW(TAG, "Failed to start EP 0x83 interrupt watch (will stop at max_blocks)");
@@ -883,18 +887,19 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
 
         blocks_read = block_idx;
 
-        if (block_idx == 1 || (block_idx % 25) == 0 || trailing_left >= 0) {
-            uint8_t min_p = 255, max_p = 0;
-            uint64_t sum_p = 0;
-            for (size_t k = 0; k < prof->pix_len; k++) {
-                uint8_t p = pix_buf[k];
-                if (p < min_p) min_p = p;
-                if (p > max_p) max_p = p;
-                sum_p += p;
-            }
+        uint8_t min_p = 255, max_p = 0;
+        uint64_t sum_p = 0;
+        for (size_t k = 0; k < prof->pix_len; k++) {
+            uint8_t p = pix_buf[k];
+            if (p < min_p) min_p = p;
+            if (p > max_p) max_p = p;
+            sum_p += p;
+        }
+        double mean_p = (double)sum_p / prof->pix_len;
+        if (block_idx == 1 || (block_idx % 25) == 0 || trailing_left >= 0 || extra_trailing > 0) {
             ESP_LOGI(TAG, "Block %03" PRIu32 "/%03" PRIu32 " | %u B in %" PRId64 " ms | Pixels min=%u max=%u mean=%.1f",
                      block_idx, max_blocks, (unsigned)(prof->pix_len + prof->st_len), dt_ms,
-                     min_p, max_p, (double)sum_p / prof->pix_len);
+                     min_p, max_p, mean_p);
         }
 
         if (block_cb) {
@@ -907,8 +912,18 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
         if (trailing_left >= 0) {
             trailing_left--;
             if (trailing_left <= 0) {
-                ESP_LOGI(TAG, "Dynamic end-of-page reached at block %" PRIu32 "!", block_idx);
-                break;
+                if (mean_p <= 5.0) {
+                    black_streak++;
+                } else {
+                    black_streak = 0;
+                }
+                if (black_streak >= 2 || extra_trailing >= 130U) {
+                    ESP_LOGI(TAG, "Dynamic end-of-page reached at block %" PRIu32 " (extra=%" PRIu32 ", mean=%.1f)!",
+                             block_idx, extra_trailing, mean_p);
+                    break;
+                }
+                extra_trailing++;
+                trailing_left = 1;
             }
         }
     }
@@ -918,8 +933,10 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
     if (out_blocks_read) *out_blocks_read = blocks_read;
     if (err == ESP_OK && eject_mode != GL843_EJECT_NONE) {
         gl843_execute_eject_steps(prof, blocks_read, 0, eject_mode == GL843_EJECT_PASSTHROUGH);
+        gl843_safe_stop();
+    } else if (err != ESP_OK) {
+        gl843_safe_stop();
     }
-    gl843_safe_stop();
 
     free(pix_buf);
     free(st_buf);

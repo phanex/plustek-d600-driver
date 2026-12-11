@@ -361,8 +361,8 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
     if (rc == ESP_OK && do_eject) {
         set_state_detail(SCANNER_STATE_EJECTING, passthrough ? "Passthrough" : "Return");
         gl843_execute_eject_steps(prof, blocks_read, 0, passthrough);
-        gl843_safe_stop();
     }
+    gl843_safe_stop();
 
     uploader_result_t up_res = { .err = ESP_OK };
     if (do_upload) {
