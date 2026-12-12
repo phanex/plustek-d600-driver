@@ -815,9 +815,17 @@ esp_err_t gl843_execute_eject_steps(const gl843_mode_profile_t *prof, uint32_t b
     ESP_RETURN_ON_ERROR(gl843_ctrl_out(GL843_BREQ_BLOCK, GL843_WVAL_WRITE_REG, 0, r0f01, sizeof(r0f01)), TAG, "ej 0f01");
     ESP_RETURN_ON_ERROR(gl843_read_ext(GL843_EXTBANK_SCAN_POLL, NULL), TAG, "ej ext10");
 
-    /* Give GL843 motor controller time to latch MOTOR_BUSY=1 before polling for idle */
-    vTaskDelay(pdMS_TO_TICKS(50));
+    /* Wait for GL843 motor controller to latch MOTOR_BUSY=1 (up to 300ms), then wait for idle */
     int64_t t0 = esp_timer_get_time();
+    bool saw_busy = false;
+    while ((esp_timer_get_time() - t0) < 300000LL) {
+        uint8_t st = 0;
+        if (gl843_poll_status_reg(&st) == ESP_OK && (st & GL843_REG41_MOTOR_BUSY) != 0) {
+            saw_busy = true;
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
     while ((esp_timer_get_time() - t0) < 8000000LL) {
         uint8_t st = 0xFF;
         if (gl843_poll_status_reg(&st) == ESP_OK && (st & GL843_REG41_MOTOR_BUSY) == 0) {
@@ -825,7 +833,16 @@ esp_err_t gl843_execute_eject_steps(const gl843_mode_profile_t *prof, uint32_t b
         }
         vTaskDelay(pdMS_TO_TICKS(20));
     }
-    ESP_LOGI(TAG, "Reverse eject complete in %" PRId64 " ms.", (esp_timer_get_time() - t0) / 1000);
+    int64_t elapsed_ms = (esp_timer_get_time() - t0) / 1000;
+    if (!saw_busy) {
+        int64_t min_ms = (int64_t)(steps / 14U);
+        if (min_ms > 2500) min_ms = 2500;
+        if (elapsed_ms < min_ms) {
+            vTaskDelay(pdMS_TO_TICKS((uint32_t)(min_ms - elapsed_ms)));
+            elapsed_ms = (esp_timer_get_time() - t0) / 1000;
+        }
+    }
+    ESP_LOGI(TAG, "Reverse eject complete in %" PRId64 " ms (saw_busy=%d).", elapsed_ms, (int)saw_busy);
     return ESP_OK;
 }
 
@@ -850,9 +867,12 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
     esp_err_t err = ESP_OK;
     uint32_t blocks_read = 0;
     int32_t trailing_left = -1;
+    bool seen_paper = false;
+    uint32_t dark_streak = 0;
+    const uint32_t dark_stop_blocks = prof->is_600dpi ? 12U : 6U;
 
     if (start_interrupt_watch() != ESP_OK) {
-        ESP_LOGW(TAG, "Failed to start EP 0x83 interrupt watch (will stop at max_blocks)");
+        ESP_LOGW(TAG, "Failed to start EP 0x83 interrupt watch");
     }
 
     uint16_t trailing_cfg = prof->trailing_blocks;
@@ -867,10 +887,12 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
         if (trailing_left < 0) {
             uint8_t irq_byte = 0;
             while (xQueueReceive(s_int_queue, &irq_byte, 0) == pdTRUE) {
-                ESP_LOGI(TAG, "EP 0x83 Event: 0x%02X at block %" PRIu32, irq_byte, block_idx);
-                if ((irq_byte & GL843_INT_ADF_SENSOR) != 0 && block_idx >= 10) {
+                ESP_LOGI(TAG, "EP 0x83 Event: 0x%02X at block %" PRIu32 " (seen_paper=%d)",
+                         irq_byte, block_idx, (int)seen_paper);
+                /* Fallback only if paper was never seen optically (e.g. pitch-black media) */
+                if (!seen_paper && (irq_byte & GL843_INT_ADF_SENSOR) != 0 && block_idx >= 15) {
                     trailing_left = (int32_t)trailing_cfg;
-                    ESP_LOGI(TAG, "EP 0x83 0x20 at blk=%" PRIu32 ", reading %u trailing...",
+                    ESP_LOGI(TAG, "EP 0x83 0x20 fallback at blk=%" PRIu32 ", reading %u trailing...",
                              block_idx, trailing_cfg);
                     break;
                 }
@@ -904,18 +926,32 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
 
         blocks_read = block_idx;
 
-        if (block_idx == 1 || (block_idx % 25) == 0 || trailing_left >= 0) {
-            uint8_t min_p = 255, max_p = 0;
-            uint64_t sum_p = 0;
-            for (size_t k = 0; k < prof->pix_len; k++) {
-                uint8_t p = pix_buf[k];
-                if (p < min_p) min_p = p;
-                if (p > max_p) max_p = p;
-                sum_p += p;
+        uint8_t min_p = 255, max_p = 0;
+        uint64_t sum_p = 0;
+        for (size_t k = 0; k < prof->pix_len; k++) {
+            uint8_t p = pix_buf[k];
+            if (p < min_p) min_p = p;
+            if (p > max_p) max_p = p;
+            sum_p += p;
+        }
+        double mean_p = (double)sum_p / prof->pix_len;
+        if (!seen_paper && mean_p >= 10.0) {
+            seen_paper = true;
+            dark_streak = 0;
+            ESP_LOGI(TAG, "Paper entered CIS at block %" PRIu32 " (mean=%.1f max=%u)",
+                     block_idx, mean_p, max_p);
+        } else if (seen_paper && block_idx >= 15) {
+            if (mean_p < 4.0 && max_p < 30) {
+                dark_streak++;
+            } else {
+                dark_streak = 0;
             }
+        }
+
+        if (block_idx == 1 || (block_idx % 25) == 0 || trailing_left >= 0 || dark_streak > 0) {
             ESP_LOGI(TAG, "Block %03" PRIu32 "/%03" PRIu32 " | %u B in %" PRId64 " ms | Pixels min=%u max=%u mean=%.1f",
                      block_idx, max_blocks, (unsigned)(prof->pix_len + prof->st_len), dt_ms,
-                     min_p, max_p, (double)sum_p / prof->pix_len);
+                     min_p, max_p, mean_p);
         }
 
         if (block_cb) {
@@ -925,6 +961,11 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
             }
         }
 
+        if (seen_paper && dark_streak >= dark_stop_blocks) {
+            ESP_LOGI(TAG, "Optical EOP reached at block %" PRIu32 " (%" PRIu32 " empty blocks, mean=%.1f max=%u)!",
+                     block_idx, dark_streak, mean_p, max_p);
+            break;
+        }
         if (trailing_left >= 0) {
             trailing_left--;
             if (trailing_left <= 0) {
