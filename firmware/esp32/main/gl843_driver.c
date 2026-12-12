@@ -869,7 +869,7 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
     int32_t trailing_left = -1;
     bool seen_paper = false;
     uint32_t dark_streak = 0;
-    const uint32_t dark_stop_blocks = prof->is_600dpi ? 4U : 2U;
+    uint32_t dark_stop_blocks = prof->is_600dpi ? 2U : 1U;
 
     if (start_interrupt_watch() != ESP_OK) {
         ESP_LOGW(TAG, "Failed to start EP 0x83 interrupt watch");
@@ -880,6 +880,9 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
     if (tcal) {
         app_config_get(tcal);
         if (tcal->trailing_blocks > 0) trailing_cfg = tcal->trailing_blocks;
+        if (tcal->eop_dark_blocks > 0) {
+            dark_stop_blocks = prof->is_600dpi ? (uint32_t)(tcal->eop_dark_blocks * 2U) : (uint32_t)tcal->eop_dark_blocks;
+        }
         free(tcal);
     }
 

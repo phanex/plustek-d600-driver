@@ -63,6 +63,7 @@ typedef struct {
     uint16_t eject_per_blk;
     uint16_t eject_extra_steps;
     uint16_t trailing_blocks;
+    uint16_t eop_dark_blocks;
 } cfg_p4_blob_t;
 
 static app_config_t *s_cfg = NULL;
@@ -221,6 +222,7 @@ static esp_err_t save_locked(void)
             .eject_per_blk = s_cfg->eject_per_blk,
             .eject_extra_steps = s_cfg->eject_extra_steps,
             .trailing_blocks = s_cfg->trailing_blocks,
+            .eop_dark_blocks = s_cfg->eop_dark_blocks,
         };
         err = nvs_set_blob(h, "p4_cfg", &p4, sizeof(p4));
     }
@@ -398,13 +400,14 @@ esp_err_t app_config_init(void)
         free(u);
         cfg_p4_blob_t p4 = {0};
         size_t p4_len = sizeof(p4);
-        if (nvs_get_blob(h, "p4_cfg", &p4, &p4_len) == ESP_OK && p4_len == sizeof(p4) && p4.magic == P4_MAGIC) {
+        if (nvs_get_blob(h, "p4_cfg", &p4, &p4_len) == ESP_OK && p4_len >= 12 && p4_len <= sizeof(p4) && p4.magic == P4_MAGIC) {
             s_cfg->idle_remind_min = clamp_u16(p4.idle_remind_min, 0, 1440);
             s_cfg->outbound_only = (p4.outbound_only != 0);
             s_cfg->admin_timeout_min = clamp_u16(p4.admin_timeout_min ? p4.admin_timeout_min : 10, 1, 120);
             s_cfg->eject_per_blk = clamp_u16(p4.eject_per_blk, 0, 200);
             s_cfg->eject_extra_steps = clamp_u16(p4.eject_extra_steps, 0, 20000);
             s_cfg->trailing_blocks = clamp_u16(p4.trailing_blocks, 0, 400);
+            s_cfg->eop_dark_blocks = clamp_u16(p4.eop_dark_blocks, 0, 50);
         }
         load_nvs_str(h, "ca_pem", s_cfg->tls_ca_pem, sizeof(s_cfg->tls_ca_pem));
         load_nvs_str(h, "cli_cert", s_cfg->tls_client_cert, sizeof(s_cfg->tls_client_cert));
@@ -561,6 +564,9 @@ esp_err_t app_config_update_json(const char *json_str, size_t len)
     cJSON *tb = cJSON_GetObjectItemCaseSensitive(root, "trailing_blocks");
     if (cJSON_IsNumber(tb)) s_cfg->trailing_blocks = clamp_u16(tb->valueint, 0, 400);
 
+    cJSON *edb = cJSON_GetObjectItemCaseSensitive(root, "eop_dark_blocks");
+    if (cJSON_IsNumber(edb)) s_cfg->eop_dark_blocks = clamp_u16(edb->valueint, 0, 50);
+
     esp_err_t err = save_locked();
     xSemaphoreGive(s_mux);
     cJSON_Delete(root);
@@ -624,6 +630,7 @@ char *app_config_to_json(void)
     cJSON_AddNumberToObject(root, "eject_per_blk", s_cfg->eject_per_blk);
     cJSON_AddNumberToObject(root, "eject_extra_steps", s_cfg->eject_extra_steps);
     cJSON_AddNumberToObject(root, "trailing_blocks", s_cfg->trailing_blocks);
+    cJSON_AddNumberToObject(root, "eop_dark_blocks", s_cfg->eop_dark_blocks);
     xSemaphoreGive(s_mux);
 
     char *out = cJSON_PrintUnformatted(root);

@@ -87,6 +87,7 @@ typedef struct {
     uint16_t eject_per_blk;      /* Motor steps per 300 DPI block (600 DPI uses half), 0=38 */
     uint16_t eject_extra_steps;  /* Base extra reverse eject steps, 0=1300 */
     uint16_t trailing_blocks;    /* Override trailing blocks after EP 0x83 0x20, 0=profile */
+    uint16_t eop_dark_blocks;    /* Consecutive empty CIS blocks for optical EOP, 0=default (1/2) */
 } app_config_t;
 
 esp_err_t app_config_init(void);
