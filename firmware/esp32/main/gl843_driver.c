@@ -834,13 +834,11 @@ esp_err_t gl843_execute_eject_steps(const gl843_mode_profile_t *prof, uint32_t b
         vTaskDelay(pdMS_TO_TICKS(20));
     }
     int64_t elapsed_ms = (esp_timer_get_time() - t0) / 1000;
-    if (!saw_busy) {
-        int64_t min_ms = (int64_t)(steps / 14U);
-        if (min_ms > 2500) min_ms = 2500;
-        if (elapsed_ms < min_ms) {
-            vTaskDelay(pdMS_TO_TICKS((uint32_t)(min_ms - elapsed_ms)));
-            elapsed_ms = (esp_timer_get_time() - t0) / 1000;
-        }
+    int64_t min_ms = (int64_t)(steps / 10U);
+    if (min_ms > 3000) min_ms = 3000;
+    if (elapsed_ms < min_ms) {
+        vTaskDelay(pdMS_TO_TICKS((uint32_t)(min_ms - elapsed_ms)));
+        elapsed_ms = (esp_timer_get_time() - t0) / 1000;
     }
     ESP_LOGI(TAG, "Reverse eject complete in %" PRId64 " ms (saw_busy=%d).", elapsed_ms, (int)saw_busy);
     return ESP_OK;
