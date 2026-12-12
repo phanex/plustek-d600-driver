@@ -60,10 +60,6 @@ typedef struct {
     uint16_t idle_remind_min;
     uint8_t  outbound_only;
     uint16_t admin_timeout_min;
-    uint16_t eject_per_blk;
-    uint16_t eject_extra_steps;
-    uint16_t trailing_blocks;
-    uint16_t eop_dark_blocks;
 } cfg_p4_blob_t;
 
 static app_config_t *s_cfg = NULL;
@@ -128,21 +124,18 @@ static void set_defaults_locked(void)
     s_cfg->default_side = SCAN_SIDE_FRONT;
     s_cfg->default_dpi = 300;
     s_cfg->default_color = SCAN_COLOR_RGB;
-    s_cfg->default_passthrough = false;
+    s_cfg->default_passthrough = true;
     s_cfg->auto_upload = true;
     s_cfg->auto_eject = true;
 
-    s_cfg->btn_single = (btn_rule_t){ .action = BTN_ACT_SCAN, .side = SCAN_SIDE_FRONT,  .dpi = 300, .color = SCAN_COLOR_RGB, .passthrough = false };
+    s_cfg->btn_single = (btn_rule_t){ .action = BTN_ACT_SCAN, .side = SCAN_SIDE_FRONT,  .dpi = 300, .color = SCAN_COLOR_RGB, .passthrough = true };
     s_cfg->btn_double = (btn_rule_t){ .action = BTN_ACT_SCAN, .side = SCAN_SIDE_DUPLEX, .dpi = 300, .color = SCAN_COLOR_RGB, .passthrough = true };
-    s_cfg->btn_triple = (btn_rule_t){ .action = BTN_ACT_EJECT, .side = SCAN_SIDE_FRONT, .dpi = 300, .color = SCAN_COLOR_RGB, .passthrough = false };
+    s_cfg->btn_triple = (btn_rule_t){ .action = BTN_ACT_EJECT, .side = SCAN_SIDE_FRONT, .dpi = 300, .color = SCAN_COLOR_RGB, .passthrough = true };
     s_cfg->btn_dry_run = false;
     s_cfg->btn_window_ms = 500;
     s_cfg->idle_remind_min = 15;
     s_cfg->outbound_only = false;
     s_cfg->admin_timeout_min = 10;
-    s_cfg->eject_per_blk = 0;
-    s_cfg->eject_extra_steps = 0;
-    s_cfg->trailing_blocks = 0;
 }
 
 static uint16_t clamp_u16(int val, uint16_t lo, uint16_t hi)
@@ -219,10 +212,6 @@ static esp_err_t save_locked(void)
             .idle_remind_min = s_cfg->idle_remind_min,
             .outbound_only = s_cfg->outbound_only ? 1 : 0,
             .admin_timeout_min = s_cfg->admin_timeout_min,
-            .eject_per_blk = s_cfg->eject_per_blk,
-            .eject_extra_steps = s_cfg->eject_extra_steps,
-            .trailing_blocks = s_cfg->trailing_blocks,
-            .eop_dark_blocks = s_cfg->eop_dark_blocks,
         };
         err = nvs_set_blob(h, "p4_cfg", &p4, sizeof(p4));
     }
@@ -404,10 +393,6 @@ esp_err_t app_config_init(void)
             s_cfg->idle_remind_min = clamp_u16(p4.idle_remind_min, 0, 1440);
             s_cfg->outbound_only = (p4.outbound_only != 0);
             s_cfg->admin_timeout_min = clamp_u16(p4.admin_timeout_min ? p4.admin_timeout_min : 10, 1, 120);
-            s_cfg->eject_per_blk = clamp_u16(p4.eject_per_blk, 0, 200);
-            s_cfg->eject_extra_steps = clamp_u16(p4.eject_extra_steps, 0, 20000);
-            s_cfg->trailing_blocks = clamp_u16(p4.trailing_blocks, 0, 400);
-            s_cfg->eop_dark_blocks = clamp_u16(p4.eop_dark_blocks, 0, 50);
         }
         load_nvs_str(h, "ca_pem", s_cfg->tls_ca_pem, sizeof(s_cfg->tls_ca_pem));
         load_nvs_str(h, "cli_cert", s_cfg->tls_client_cert, sizeof(s_cfg->tls_client_cert));
@@ -555,18 +540,6 @@ esp_err_t app_config_update_json(const char *json_str, size_t len)
     cJSON *atm = cJSON_GetObjectItemCaseSensitive(root, "admin_timeout_min");
     if (cJSON_IsNumber(atm)) s_cfg->admin_timeout_min = clamp_u16(atm->valueint, 1, 120);
 
-    cJSON *epb = cJSON_GetObjectItemCaseSensitive(root, "eject_per_blk");
-    if (cJSON_IsNumber(epb)) s_cfg->eject_per_blk = clamp_u16(epb->valueint, 0, 200);
-
-    cJSON *ees = cJSON_GetObjectItemCaseSensitive(root, "eject_extra_steps");
-    if (cJSON_IsNumber(ees)) s_cfg->eject_extra_steps = clamp_u16(ees->valueint, 0, 20000);
-
-    cJSON *tb = cJSON_GetObjectItemCaseSensitive(root, "trailing_blocks");
-    if (cJSON_IsNumber(tb)) s_cfg->trailing_blocks = clamp_u16(tb->valueint, 0, 400);
-
-    cJSON *edb = cJSON_GetObjectItemCaseSensitive(root, "eop_dark_blocks");
-    if (cJSON_IsNumber(edb)) s_cfg->eop_dark_blocks = clamp_u16(edb->valueint, 0, 50);
-
     esp_err_t err = save_locked();
     xSemaphoreGive(s_mux);
     cJSON_Delete(root);
@@ -627,10 +600,6 @@ char *app_config_to_json(void)
     cJSON_AddNumberToObject(root, "idle_remind_min", s_cfg->idle_remind_min);
     cJSON_AddBoolToObject(root, "outbound_only", s_cfg->outbound_only);
     cJSON_AddNumberToObject(root, "admin_timeout_min", s_cfg->admin_timeout_min);
-    cJSON_AddNumberToObject(root, "eject_per_blk", s_cfg->eject_per_blk);
-    cJSON_AddNumberToObject(root, "eject_extra_steps", s_cfg->eject_extra_steps);
-    cJSON_AddNumberToObject(root, "trailing_blocks", s_cfg->trailing_blocks);
-    cJSON_AddNumberToObject(root, "eop_dark_blocks", s_cfg->eop_dark_blocks);
     xSemaphoreGive(s_mux);
 
     char *out = cJSON_PrintUnformatted(root);

@@ -193,9 +193,9 @@ esp_err_t scanner_app_cmd_scan_profile(scan_side_t side, uint16_t dpi, scan_colo
         .mode = hw_mode,
         .side = side,
         .color = color,
-        .max_blocks = max_blocks ? max_blocks : 400U,
+        .max_blocks = max_blocks ? max_blocks : 3200U,
         .do_eject = do_eject,
-        .passthrough = passthrough,
+        .passthrough = true,
         .do_upload = do_upload,
     };
     if (xQueueSend(s_cmd_queue, &cmd, 0) != pdTRUE) {
@@ -229,9 +229,9 @@ esp_err_t scanner_app_cmd_scan(gl843_scan_mode_t mode, uint32_t max_blocks, bool
         .mode = mode,
         .side = side,
         .color = color,
-        .max_blocks = max_blocks ? max_blocks : 400U,
+        .max_blocks = max_blocks ? max_blocks : 3200U,
         .do_eject = do_eject,
-        .passthrough = passthrough,
+        .passthrough = true,
         .do_upload = do_upload,
     };
     if (xQueueSend(s_cmd_queue, &cmd, 0) != pdTRUE) {

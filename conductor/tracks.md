@@ -1,6 +1,10 @@
 # Tracks Registry
 
 ---
+- [ ] **Track: D600 Reverse Eject & ESP32-S3 Sensor Diagnostics (Deferred)**
+  *Link: [./tracks/d600_reverse_eject_sensors_debug_20261212/index.md](./tracks/d600_reverse_eject_sensors_debug_20261212/index.md)*
+  *Status: Deferred until server-side Docker sidecar is operational; firmware runs clean forward passthrough (`passthrough = true`).*
+
 - [ ] **Track: D600 Short-Media EOP & Reverse Eject Calibration (DocuAction Capture)**
   *Link: [./tracks/d600_eop_eject_calibration_20261211/index.md](./tracks/d600_eop_eject_calibration_20261211/index.md)*
 

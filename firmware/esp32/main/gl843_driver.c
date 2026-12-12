@@ -764,18 +764,6 @@ esp_err_t gl843_execute_eject_steps(const gl843_mode_profile_t *prof, uint32_t b
 
     uint32_t per_blk = prof->is_600dpi ? 19U : 38U;
     uint32_t extra = 1300U;
-    app_config_t *cal = calloc(1, sizeof(app_config_t));
-    if (cal) {
-        app_config_get(cal);
-        if (cal->eject_per_blk > 0) {
-            per_blk = prof->is_600dpi ? (cal->eject_per_blk / 2U) : cal->eject_per_blk;
-            if (per_blk == 0) per_blk = 1;
-        }
-        if (cal->eject_extra_steps > 0) {
-            extra = cal->eject_extra_steps;
-        }
-        free(cal);
-    }
     uint32_t steps;
     if (steps_override > 0) {
         steps = steps_override;
@@ -874,15 +862,6 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
     }
 
     uint16_t trailing_cfg = prof->trailing_blocks;
-    app_config_t *tcal = calloc(1, sizeof(app_config_t));
-    if (tcal) {
-        app_config_get(tcal);
-        if (tcal->trailing_blocks > 0) trailing_cfg = tcal->trailing_blocks;
-        if (tcal->eop_dark_blocks > 0) {
-            dark_stop_blocks = prof->is_600dpi ? (uint32_t)(tcal->eop_dark_blocks * 2U) : (uint32_t)tcal->eop_dark_blocks;
-        }
-        free(tcal);
-    }
 
     for (uint32_t block_idx = 1; block_idx <= max_blocks; block_idx++) {
         if (trailing_left < 0) {
@@ -937,15 +916,15 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
         }
         double mean_p = (double)sum_p / prof->pix_len;
 
-        /* Check line 7 (last full line inside pix_buf) so we stop at 0.0-0.5mm past CIS */
+        /* Check line 7 (last full line inside pix_buf): empty roller has mean < 4 and < 1% pixels > 20 */
         const size_t line_bytes = (prof->pix_len + prof->st_len) / 8U;
         const size_t tail_off = line_bytes * 6U;
-        uint8_t tail_max = 0;
+        uint32_t tail_gt20 = 0;
         uint64_t tail_sum = 0;
         if (tail_off + line_bytes <= prof->pix_len) {
             for (size_t k = tail_off; k < tail_off + line_bytes; k++) {
                 uint8_t p = pix_buf[k];
-                if (p > tail_max) tail_max = p;
+                if (p > 20) tail_gt20++;
                 tail_sum += p;
             }
         }
@@ -957,7 +936,7 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
             ESP_LOGI(TAG, "Paper entered CIS at block %" PRIu32 " (mean=%.1f max=%u)",
                      block_idx, mean_p, max_p);
         } else if (seen_paper && block_idx >= 15) {
-            if (tail_mean < 4.0 && tail_max < 30) {
+            if (tail_mean < 4.0 && (tail_gt20 * 100U) < line_bytes) {
                 dark_streak++;
             } else {
                 dark_streak = 0;

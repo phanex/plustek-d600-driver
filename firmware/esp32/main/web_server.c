@@ -96,7 +96,7 @@ static const char INDEX_HTML[] =
 "<button data-v='color' onclick='pick(\"color\",\"color\")'>Color</button>"
 "<button data-v='gray' onclick='pick(\"color\",\"gray\")'>Gray</button>"
 "<button data-v='bw' onclick='pick(\"color\",\"bw\")'>B&amp;W</button></div></div></div>"
-"<label class='chk'><input type='checkbox' id='passthrough'> Passthrough</label>"
+"<div style='font-size:.82rem;color:#94a3b8;margin-bottom:8px'>Eject mode: Passthrough (forward)</div>"
 
 "<div class='actions'>"
 "<button class='btn grow' id='bscan' onclick='doScan()'>Scan Now</button>"
@@ -108,15 +108,15 @@ static const char INDEX_HTML[] =
 "<details><summary>Button Actions</summary>"
 "<div style='display:grid;gap:8px;margin-top:10px' id='btn_cfg'>"
 "<div class='row2'><div><label class='lbl'>Single Click</label><select id='b1_act' onchange='togB()'><option value='scan'>Scan</option><option value='eject'>Eject</option><option value='none'>Off</option></select>"
-"<label class='chk' id='b1_ptw' style='margin-top:6px;font-size:.82rem'><input type='checkbox' id='b1_pt'> Passthrough</label></div>"
+"</div>"
 "<div class='row2' id='b1_p'><div><label class='lbl'>Side / DPI</label><select id='b1_sd'><option value='front|300'>Front 300</option><option value='front|600'>Front 600</option><option value='back|300'>Back 300</option><option value='back|600'>Back 600</option><option value='duplex|300'>Duplex 300</option><option value='duplex|600'>Duplex 600</option></select></div>"
 "<div><label class='lbl'>Color</label><select id='b1_c'><option value='color'>Color</option><option value='gray'>Gray</option><option value='bw'>B&amp;W</option></select></div></div></div>"
 "<div class='row2'><div><label class='lbl'>Double Click</label><select id='b2_act' onchange='togB()'><option value='scan'>Scan</option><option value='eject'>Eject</option><option value='none'>Off</option></select>"
-"<label class='chk' id='b2_ptw' style='margin-top:6px;font-size:.82rem'><input type='checkbox' id='b2_pt'> Passthrough</label></div>"
+"</div>"
 "<div class='row2' id='b2_p'><div><label class='lbl'>Side / DPI</label><select id='b2_sd'><option value='front|300'>Front 300</option><option value='front|600'>Front 600</option><option value='back|300'>Back 300</option><option value='back|600'>Back 600</option><option value='duplex|300'>Duplex 300</option><option value='duplex|600'>Duplex 600</option></select></div>"
 "<div><label class='lbl'>Color</label><select id='b2_c'><option value='color'>Color</option><option value='gray'>Gray</option><option value='bw'>B&amp;W</option></select></div></div></div>"
 "<div class='row2'><div><label class='lbl'>Triple Click</label><select id='b3_act' onchange='togB()'><option value='eject'>Eject</option><option value='scan'>Scan</option><option value='wifi_ap'>Setup Wi-Fi</option><option value='none'>Off</option></select>"
-"<label class='chk' id='b3_ptw' style='margin-top:6px;font-size:.82rem'><input type='checkbox' id='b3_pt'> Passthrough</label></div>"
+"</div>"
 "<div class='row2' id='b3_p'><div><label class='lbl'>Side / DPI</label><select id='b3_sd'><option value='front|300'>Front 300</option><option value='front|600'>Front 600</option><option value='back|300'>Back 300</option><option value='back|600'>Back 600</option><option value='duplex|300'>Duplex 300</option><option value='duplex|600'>Duplex 600</option></select></div>"
 "<div><label class='lbl'>Color</label><select id='b3_c'><option value='color'>Color</option><option value='gray'>Gray</option><option value='bw'>B&amp;W</option></select></div></div></div>"
 "<div class='row2' style='align-items:center'><label class='lbl' style='margin:0'>Click Window, ms</label>"
@@ -185,26 +185,24 @@ static const char INDEX_HTML[] =
 "async function postJson(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});"
 "return {ok:r.ok,data:await r.json().catch(()=>({}))};}"
 "async function doScan(){setMsg('m_scan','Starting scan…');const r=await postJson('/api/scan',{side:sel.side,dpi:sel.dpi,color:sel.color,"
-"eject:document.getElementById('auto_eject').checked,passthrough:document.getElementById('passthrough').checked,"
+"eject:document.getElementById('auto_eject').checked,passthrough:true,"
 "upload:document.getElementById('auto_upload').checked});"
 "setMsg('m_scan',r.ok?'Scanning…':(r.data.error||'Busy'),!r.ok);refresh();}"
-"async function doEject(){setMsg('m_scan','Ejecting…');const r=await postJson('/api/eject',{passthrough:document.getElementById('passthrough').checked});"
+"async function doEject(){setMsg('m_scan','Ejecting…');const r=await postJson('/api/eject',{passthrough:true});"
 "setMsg('m_scan',r.ok?'Ejecting…':(r.data.error||'Busy'),!r.ok);refresh();}"
 "async function doStop(){await postJson('/api/stop',{});setMsg('m_scan','Stopping…');refresh();}"
-"async function saveBtnDefault(){const pt=document.getElementById('passthrough').checked;"
+"async function saveBtnDefault(){const pt=true;"
 "const r=await postJson('/api/config',{default_side:sel.side,default_dpi:sel.dpi,default_color:sel.color,default_passthrough:pt,"
 "btn_single:{action:'scan',side:sel.side,dpi:sel.dpi,color:sel.color,passthrough:pt}});"
 "setMsg('m_scan',r.ok?'Saved for Single-Click button':'Save failed',!r.ok);loadCfg();}"
 "function togB(){['b1','b2','b3'].forEach(p=>{const a=document.getElementById(p+'_act').value;"
-"document.getElementById(p+'_p').style.display=a==='scan'?'grid':'none';"
-"document.getElementById(p+'_ptw').style.display=(a==='scan'||a==='eject')?'flex':'none';});}"
+"document.getElementById(p+'_p').style.display=a==='scan'?'grid':'none';});}"
 "function setRuleUI(p,r){if(!r)return;document.getElementById(p+'_act').value=r.action||'none';"
 "document.getElementById(p+'_sd').value=(r.side||'front')+'|'+(r.dpi||300);"
-"document.getElementById(p+'_c').value=r.color||'color';"
-"document.getElementById(p+'_pt').checked=!!r.passthrough;}"
+"document.getElementById(p+'_c').value=r.color||'color';}"
 "function getRuleUI(p){const [s,d]=document.getElementById(p+'_sd').value.split('|');"
 "return {action:document.getElementById(p+'_act').value,side:s,dpi:+d,color:document.getElementById(p+'_c').value,"
-"passthrough:document.getElementById(p+'_pt').checked};}"
+"passthrough:true};}"
 "async function saveBtnRules(){const b={btn_single:getRuleUI('b1'),btn_double:getRuleUI('b2'),btn_triple:getRuleUI('b3'),"
 "btn_window_ms:+document.getElementById('btn_window_ms').value||500,"
 "btn_dry_run:document.getElementById('btn_dry_run').checked};"
@@ -233,7 +231,6 @@ static const char INDEX_HTML[] =
 "xhr.onerror=()=>{setMsg('m_ota','Update failed',true);};xhr.send(f);}"
 "async function loadCfg(){const r=await fetch('/api/config');const c=await r.json();"
 "sel.side=c.default_side||'front';sel.dpi=c.default_dpi||300;sel.color=c.default_color||'color';renderSeg();"
-"document.getElementById('passthrough').checked=!!c.default_passthrough;"
 "['wifi_ssid','hostname','upload_url','auth_header','tls_ca_pem','tls_client_cert'].forEach(k=>{document.getElementById(k).value=c[k]||'';});"
 "document.getElementById('auto_upload').checked=!!c.auto_upload;document.getElementById('auto_eject').checked=!!c.auto_eject;"
 "setRuleUI('b1',c.btn_single);setRuleUI('b2',c.btn_double);setRuleUI('b3',c.btn_triple);togB();"
@@ -437,8 +434,8 @@ static esp_err_t handle_cmd_scan(httpd_req_t *req)
     scan_color_t color = cfg ? cfg->default_color : SCAN_COLOR_RGB;
     bool do_upload = cfg ? cfg->auto_upload : true;
     bool do_eject = cfg ? cfg->auto_eject : true;
-    bool passthrough = cfg ? cfg->default_passthrough : false;
-    uint32_t max_blocks = 400;
+    bool passthrough = true;
+    uint32_t max_blocks = 3200;
     bool has_raw_mode = false;
     gl843_scan_mode_t raw_mode = GL843_MODE_SIMPLEX_300_COLOR;
     free(cfg);
@@ -506,7 +503,7 @@ static esp_err_t handle_cmd_bite(httpd_req_t *req)
 static esp_err_t handle_cmd_eject(httpd_req_t *req)
 {
     app_config_t *cfg = calloc(1, sizeof(app_config_t));
-    bool passthrough = cfg ? (app_config_get(cfg), cfg->default_passthrough) : false;
+    bool passthrough = true;
     free(cfg);
 
     uint32_t steps = 0;

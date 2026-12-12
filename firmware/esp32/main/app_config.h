@@ -82,12 +82,6 @@ typedef struct {
     uint16_t idle_remind_min;    /* 0 = disabled, default 15 */
     bool     outbound_only;      /* If true, HTTP server is stopped during normal runtime */
     uint16_t admin_timeout_min;  /* Auto-shutoff timeout for on-demand admin mode (default 10) */
-
-    /* Empirical calibration overrides (0 = profile default) */
-    uint16_t eject_per_blk;      /* Motor steps per 300 DPI block (600 DPI uses half), 0=38 */
-    uint16_t eject_extra_steps;  /* Base extra reverse eject steps, 0=1300 */
-    uint16_t trailing_blocks;    /* Override trailing blocks after EP 0x83 0x20, 0=profile */
-    uint16_t eop_dark_blocks;    /* Consecutive empty CIS blocks for optical EOP, 0=default (1/2) */
 } app_config_t;
 
 esp_err_t app_config_init(void);
