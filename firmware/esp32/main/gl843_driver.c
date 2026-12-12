@@ -936,13 +936,28 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
             sum_p += p;
         }
         double mean_p = (double)sum_p / prof->pix_len;
+
+        /* Check line 7 (last full line inside pix_buf) so we stop at 0.0-0.5mm past CIS */
+        const size_t line_bytes = (prof->pix_len + prof->st_len) / 8U;
+        const size_t tail_off = line_bytes * 6U;
+        uint8_t tail_max = 0;
+        uint64_t tail_sum = 0;
+        if (tail_off + line_bytes <= prof->pix_len) {
+            for (size_t k = tail_off; k < tail_off + line_bytes; k++) {
+                uint8_t p = pix_buf[k];
+                if (p > tail_max) tail_max = p;
+                tail_sum += p;
+            }
+        }
+        double tail_mean = (line_bytes > 0) ? ((double)tail_sum / line_bytes) : mean_p;
+
         if (!seen_paper && mean_p >= 10.0) {
             seen_paper = true;
             dark_streak = 0;
             ESP_LOGI(TAG, "Paper entered CIS at block %" PRIu32 " (mean=%.1f max=%u)",
                      block_idx, mean_p, max_p);
         } else if (seen_paper && block_idx >= 15) {
-            if (mean_p < 4.0 && max_p < 30) {
+            if (tail_mean < 4.0 && tail_max < 30) {
                 dark_streak++;
             } else {
                 dark_streak = 0;
