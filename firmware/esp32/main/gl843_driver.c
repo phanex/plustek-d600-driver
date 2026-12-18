@@ -56,6 +56,12 @@ static usb_transfer_t *s_bulk_in_xfer = NULL;
 static usb_transfer_t *s_bulk_out_xfer = NULL;
 static usb_transfer_t *s_int_xfer = NULL;
 
+typedef struct {
+    uint32_t t_ms;
+    uint8_t  ev;
+    uint8_t  len;
+} gl843_int_ev_t;
+
 static volatile bool s_int_active = false;
 static volatile bool s_int_in_flight = false;
 
@@ -78,8 +84,12 @@ static void sync_xfer_cb(usb_transfer_t *xfer)
 static void int_xfer_cb(usb_transfer_t *xfer)
 {
     if (xfer->status == USB_TRANSFER_STATUS_COMPLETED && xfer->actual_num_bytes > 0) {
-        uint8_t ev = xfer->data_buffer[0];
-        xQueueSend(s_int_queue, &ev, 0);
+        gl843_int_ev_t rec = {
+            .t_ms = (uint32_t)(esp_timer_get_time() / 1000LL),
+            .ev = xfer->data_buffer[0],
+            .len = (uint8_t)xfer->actual_num_bytes,
+        };
+        xQueueSend(s_int_queue, &rec, 0);
     }
     if (s_int_active && s_connected && xfer->status != USB_TRANSFER_STATUS_CANCELED &&
         xfer->status != USB_TRANSFER_STATUS_NO_DEVICE) {
@@ -214,7 +224,7 @@ esp_err_t gl843_host_init(void)
     s_evt_group = xEventGroupCreate();
     s_ctrl_sem = xSemaphoreCreateBinary();
     s_bulk_sem = xSemaphoreCreateBinary();
-    s_int_queue = xQueueCreate(8, sizeof(uint8_t));
+    s_int_queue = xQueueCreate(32, sizeof(gl843_int_ev_t));
     if (!s_evt_group || !s_ctrl_sem || !s_bulk_sem || !s_int_queue) {
         return ESP_ERR_NO_MEM;
     }
@@ -729,7 +739,10 @@ void gl843_stop_int_watch(void)
 bool gl843_pop_int_event(uint8_t *out_ev)
 {
     if (!s_int_queue || !out_ev) return false;
-    return xQueueReceive(s_int_queue, out_ev, 0) == pdTRUE;
+    gl843_int_ev_t rec = {0};
+    if (xQueueReceive(s_int_queue, &rec, 0) != pdTRUE) return false;
+    *out_ev = rec.ev;
+    return true;
 }
 
 esp_err_t gl843_execute_eject(const gl843_mode_profile_t *prof, uint32_t blocks_read)
@@ -857,20 +870,27 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
     uint32_t dark_streak = 0;
     uint32_t dark_stop_blocks = prof->is_600dpi ? 2U : 1U;
 
-    if (start_interrupt_watch() != ESP_OK) {
+    /* Continuous watch: never halt/flush/clear EP 0x83 around scan; drain pre-stream events first */
+    if (!s_int_in_flight && start_interrupt_watch() != ESP_OK) {
         ESP_LOGW(TAG, "Failed to start EP 0x83 interrupt watch");
+    } else {
+        gl843_int_ev_t pre_ev = {0};
+        while (xQueueReceive(s_int_queue, &pre_ev, 0) == pdTRUE) {
+            ESP_LOGI(TAG, "Pre-stream EP 0x83 drained: 0x%02X (len=%u, t=%" PRIu32 " ms)",
+                     pre_ev.ev, pre_ev.len, pre_ev.t_ms);
+        }
     }
 
     uint16_t trailing_cfg = prof->trailing_blocks;
 
     for (uint32_t block_idx = 1; block_idx <= max_blocks; block_idx++) {
         if (trailing_left < 0) {
-            uint8_t irq_byte = 0;
-            while (xQueueReceive(s_int_queue, &irq_byte, 0) == pdTRUE) {
-                ESP_LOGI(TAG, "EP 0x83 Event: 0x%02X at block %" PRIu32 " (seen_paper=%d)",
-                         irq_byte, block_idx, (int)seen_paper);
+            gl843_int_ev_t rec = {0};
+            while (xQueueReceive(s_int_queue, &rec, 0) == pdTRUE) {
+                ESP_LOGI(TAG, "EP 0x83 Event: 0x%02X (len=%u, t=%" PRIu32 " ms) at block %" PRIu32 " (seen_paper=%d)",
+                         rec.ev, rec.len, rec.t_ms, block_idx, (int)seen_paper);
                 /* Fallback only if paper was never seen optically (e.g. pitch-black media) */
-                if (!seen_paper && (irq_byte & GL843_INT_ADF_SENSOR) != 0 && block_idx >= 15) {
+                if (!seen_paper && (rec.ev & GL843_INT_ADF_SENSOR) != 0 && block_idx >= 15) {
                     trailing_left = (int32_t)trailing_cfg;
                     ESP_LOGI(TAG, "EP 0x83 0x20 fallback at blk=%" PRIu32 ", reading %u trailing...",
                              block_idx, trailing_cfg);
@@ -969,8 +989,6 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
             }
         }
     }
-
-    stop_interrupt_watch();
 
     if (out_blocks_read) *out_blocks_read = blocks_read;
     if (err == ESP_OK && eject_mode != GL843_EJECT_NONE) {

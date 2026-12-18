@@ -488,8 +488,6 @@ static void handle_button_gesture(btn_gesture_t gest, bool paper_clamped, bool *
         return;
     }
 
-    gl843_stop_int_watch();
-
     if (rule->action == BTN_ACT_WIFI_AP) {
         web_server_start();
         s_admin_ondemand = true;
@@ -512,7 +510,7 @@ static void handle_button_gesture(btn_gesture_t gest, bool paper_clamped, bool *
             gl843_scan_mode_t bmode = app_config_resolve_hw_mode(
                 rule->side, rule->dpi, rule->color);
             execute_scan_job(bmode, rule->side, rule->color,
-                             400, cfg->auto_eject, rule->passthrough, cfg->auto_upload);
+                             3200, cfg->auto_eject, rule->passthrough, cfg->auto_upload);
             uint8_t r41 = 0xFF;
             gl843_poll_status_reg(&r41);
             *prev_paper = ((r41 & GL843_REG41_PAPER_EMPTY) == 0);
@@ -521,7 +519,6 @@ static void handle_button_gesture(btn_gesture_t gest, bool paper_clamped, bool *
             ESP_LOGW(TAG, "Button Scan ignored (insert paper first)");
         }
     }
-    gl843_start_int_watch();
     touch_activity();
     free(cfg);
 }
@@ -775,7 +772,6 @@ void app_main(void)
             /* Transition: paper newly inserted while idle -> 718 ms settle + bite */
             if (!prev_paper && paper && cur_st == SCANNER_STATE_IDLE_EMPTY) {
                 touch_activity();
-                gl843_stop_int_watch();
                 set_state_detail(SCANNER_STATE_BITING, "Settling");
                 ESP_LOGI(TAG, "Paper detected (Reg 0x41=0x%02X)! Waiting %dms...", r41, GL843_LOAD_SETTLE_DELAY_MS);
                 vTaskDelay(pdMS_TO_TICKS(GL843_LOAD_SETTLE_DELAY_MS));
@@ -788,7 +784,6 @@ void app_main(void)
                     gl843_safe_stop();
                     set_state_detail(SCANNER_STATE_ERROR, "Bite failed");
                 }
-                gl843_start_int_watch();
                 prev_paper = true;
                 continue;
             }
@@ -828,7 +823,6 @@ void app_main(void)
             app_cmd_t cmd;
             if (xQueueReceive(s_cmd_queue, &cmd, 0) == pdTRUE) {
                 touch_activity();
-                gl843_stop_int_watch();
                 if (cmd.type == CMD_SCAN) {
                     execute_scan_job(cmd.mode, cmd.side, cmd.color, cmd.max_blocks,
                                      cmd.do_eject, cmd.passthrough, cmd.do_upload);
@@ -855,7 +849,6 @@ void app_main(void)
                 } else if (cmd.type == CMD_STOP) {
                     gl843_safe_stop();
                 }
-                gl843_start_int_watch();
             }
 
             vTaskDelay(pdMS_TO_TICKS(15));
