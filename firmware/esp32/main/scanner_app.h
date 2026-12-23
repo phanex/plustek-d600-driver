@@ -52,10 +52,6 @@ typedef struct {
     char              last_gesture[16];
     uint32_t          gesture_count;
 
-    /* Last scan PSRAM snapshot (available for direct GET /api/last_scan.bin) */
-    bool              snapshot_ready;
-    size_t            snapshot_bytes;
-
     /* Phase 4: Health, Admin UI & Idle reminder state */
     bool              server_ok;
     bool              admin_active;
@@ -65,12 +61,6 @@ typedef struct {
 void scanner_app_get_status(scanner_app_status_t *out);
 
 /**
- * Copy snapshot pointer & length (locked internally only during metadata read;
- * snapshot buffer is overwritten only when a new scan begins).
- */
-const uint8_t *scanner_app_get_snapshot(size_t *out_len, gl843_scan_mode_t *out_mode);
-
-/**
  * Enqueue remote commands from the Web UI / REST API.
  */
 esp_err_t scanner_app_cmd_scan(gl843_scan_mode_t mode, uint32_t max_blocks, bool do_eject,
@@ -78,12 +68,14 @@ esp_err_t scanner_app_cmd_scan(gl843_scan_mode_t mode, uint32_t max_blocks, bool
 esp_err_t scanner_app_cmd_scan_profile(scan_side_t side, uint16_t dpi, scan_color_t color,
                                        uint32_t max_blocks, bool do_eject, bool passthrough,
                                        bool do_upload);
+esp_err_t scanner_app_cmd_scan_stream(scan_side_t side, uint16_t dpi, scan_color_t color,
+                                      uint32_t max_blocks, bool do_eject, bool passthrough,
+                                      gl843_scan_mode_t *out_hw_mode);
 esp_err_t scanner_app_cmd_bite(void);
 esp_err_t scanner_app_cmd_eject(uint32_t reverse_steps, bool passthrough);
 esp_err_t scanner_app_cmd_stop(void);
 
 const char *scanner_state_name(scanner_state_t st);
-size_t scanner_app_copy_logs(char *dst, size_t max_len);
 
 #ifdef __cplusplus
 }

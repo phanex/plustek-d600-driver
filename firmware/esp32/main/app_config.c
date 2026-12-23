@@ -215,9 +215,6 @@ static esp_err_t save_locked(void)
         };
         err = nvs_set_blob(h, "p4_cfg", &p4, sizeof(p4));
     }
-    if (err == ESP_OK) err = nvs_set_str(h, "ca_pem", s_cfg->tls_ca_pem);
-    if (err == ESP_OK) err = nvs_set_str(h, "cli_cert", s_cfg->tls_client_cert);
-    if (err == ESP_OK) err = nvs_set_str(h, "cli_key", s_cfg->tls_client_key);
     if (err == ESP_OK) err = nvs_commit(h);
 
     nvs_close(h);
@@ -394,9 +391,6 @@ esp_err_t app_config_init(void)
             s_cfg->outbound_only = (p4.outbound_only != 0);
             s_cfg->admin_timeout_min = clamp_u16(p4.admin_timeout_min ? p4.admin_timeout_min : 10, 1, 120);
         }
-        load_nvs_str(h, "ca_pem", s_cfg->tls_ca_pem, sizeof(s_cfg->tls_ca_pem));
-        load_nvs_str(h, "cli_cert", s_cfg->tls_client_cert, sizeof(s_cfg->tls_client_cert));
-        load_nvs_str(h, "cli_key", s_cfg->tls_client_key, sizeof(s_cfg->tls_client_key));
         nvs_close(h);
         ESP_LOGI(TAG, "Loaded config (ssid='%s', side=%s, dpi=%u, color=%s)",
                  s_cfg->wifi_ssid, app_config_side_str(s_cfg->default_side),
@@ -492,15 +486,9 @@ esp_err_t app_config_update_json(const char *json_str, size_t len)
     copy_json_str(root, "upload_url", s_cfg->upload_url, sizeof(s_cfg->upload_url), false);
     copy_json_str(root, "auth_header", s_cfg->auth_header, sizeof(s_cfg->auth_header), false);
     copy_json_str(root, "auth_token", s_cfg->auth_token, sizeof(s_cfg->auth_token), true);
-    copy_json_str(root, "tls_ca_pem", s_cfg->tls_ca_pem, sizeof(s_cfg->tls_ca_pem), false);
-    copy_json_str(root, "tls_client_cert", s_cfg->tls_client_cert, sizeof(s_cfg->tls_client_cert), false);
-    copy_json_str(root, "tls_client_key", s_cfg->tls_client_key, sizeof(s_cfg->tls_client_key), true);
 
     cJSON *clear_tok = cJSON_GetObjectItemCaseSensitive(root, "clear_auth_token");
     if (cJSON_IsBool(clear_tok) && cJSON_IsTrue(clear_tok)) s_cfg->auth_token[0] = '\0';
-
-    cJSON *clear_key = cJSON_GetObjectItemCaseSensitive(root, "clear_client_key");
-    if (cJSON_IsBool(clear_key) && cJSON_IsTrue(clear_key)) s_cfg->tls_client_key[0] = '\0';
 
     cJSON *skip = cJSON_GetObjectItemCaseSensitive(root, "tls_skip_verify");
     if (cJSON_IsBool(skip)) s_cfg->tls_skip_verify = cJSON_IsTrue(skip);
@@ -583,9 +571,6 @@ char *app_config_to_json(void)
     cJSON_AddStringToObject(root, "auth_header", s_cfg->auth_header);
     cJSON_AddBoolToObject(root, "auth_token_set", s_cfg->auth_token[0] != '\0');
     cJSON_AddBoolToObject(root, "tls_skip_verify", s_cfg->tls_skip_verify);
-    cJSON_AddStringToObject(root, "tls_ca_pem", s_cfg->tls_ca_pem);
-    cJSON_AddStringToObject(root, "tls_client_cert", s_cfg->tls_client_cert);
-    cJSON_AddBoolToObject(root, "tls_client_key_set", s_cfg->tls_client_key[0] != '\0');
     cJSON_AddStringToObject(root, "default_side", app_config_side_str(s_cfg->default_side));
     cJSON_AddNumberToObject(root, "default_dpi", s_cfg->default_dpi);
     cJSON_AddStringToObject(root, "default_color", app_config_color_str(s_cfg->default_color));

@@ -14,8 +14,6 @@
 extern "C" {
 #endif
 
-#define APP_CFG_PEM_MAX 3840
-
 typedef enum {
     SCAN_SIDE_FRONT = 0,
     SCAN_SIDE_BACK = 1,
@@ -61,9 +59,6 @@ typedef struct {
     char auth_token[256];
 
     bool tls_skip_verify;
-    char tls_ca_pem[APP_CFG_PEM_MAX];
-    char tls_client_cert[APP_CFG_PEM_MAX];
-    char tls_client_key[APP_CFG_PEM_MAX];
 
     scan_side_t  default_side;
     uint16_t     default_dpi;

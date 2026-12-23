@@ -48,14 +48,8 @@ static void configure_http_client(esp_http_client_config_t *hcfg, const app_conf
     if (strncmp(cfg->upload_url, "https://", 8) == 0) {
         if (cfg->tls_skip_verify) {
             hcfg->skip_cert_common_name_check = true;
-        } else if (cfg->tls_ca_pem[0] != '\0') {
-            hcfg->cert_pem = cfg->tls_ca_pem;
         } else {
             hcfg->crt_bundle_attach = esp_crt_bundle_attach;
-        }
-        if (cfg->tls_client_cert[0] != '\0' && cfg->tls_client_key[0] != '\0') {
-            hcfg->client_cert_pem = cfg->tls_client_cert;
-            hcfg->client_key_pem = cfg->tls_client_key;
         }
     }
 }

@@ -918,10 +918,10 @@ esp_err_t gl843_run_block_scan(gl843_scan_mode_t mode, uint32_t max_blocks, uint
         size_t got_st = 0;
         err = gl843_bulk_in_exact(st_buf, prof->st_len, block_timeout_ms, &got_st);
         if (err != ESP_OK || got_st < prof->st_len) {
-            ESP_LOGW(TAG, "Block %" PRIu32 " status short read (%u/%u B)",
-                     block_idx, (unsigned)got_st, prof->st_len);
-            memset(st_buf, 0, prof->st_len);
-            err = ESP_OK;
+            ESP_LOGE(TAG, "Block %" PRIu32 " tail read failed: got %u/%u B (%s)",
+                     block_idx, (unsigned)got_st, prof->st_len, esp_err_to_name(err));
+            if (err == ESP_OK) err = ESP_ERR_INVALID_SIZE;
+            break;
         }
 
         blocks_read = block_idx;

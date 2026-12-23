@@ -34,51 +34,7 @@
 
 static const char *TAG = "d600_main";
 
-#define RING_CAP_BYTES      (4U * 1024U * 1024U)
-#define SNAPSHOT_CAP_BYTES  (2560U * 1024U)
-#define LOG_RING_CAP        16384U
-
-static char s_log_ring[LOG_RING_CAP];
-static size_t s_log_head = 0;
-static size_t s_log_len = 0;
-static portMUX_TYPE s_log_mux = portMUX_INITIALIZER_UNLOCKED;
-static vprintf_like_t s_orig_vprintf = NULL;
-
-static int log_ring_vprintf(const char *fmt, va_list ap)
-{
-    char tmp[320];
-    va_list ap_copy;
-    va_copy(ap_copy, ap);
-    int n = vsnprintf(tmp, sizeof(tmp), fmt, ap_copy);
-    va_end(ap_copy);
-    if (n > 0) {
-        size_t len = (size_t)n;
-        if (len >= sizeof(tmp)) len = sizeof(tmp) - 1;
-        portENTER_CRITICAL(&s_log_mux);
-        for (size_t i = 0; i < len; i++) {
-            s_log_ring[s_log_head] = tmp[i];
-            s_log_head = (s_log_head + 1U) % LOG_RING_CAP;
-            if (s_log_len < LOG_RING_CAP) s_log_len++;
-        }
-        portEXIT_CRITICAL(&s_log_mux);
-    }
-    return s_orig_vprintf ? s_orig_vprintf(fmt, ap) : vprintf(fmt, ap);
-}
-
-size_t scanner_app_copy_logs(char *dst, size_t max_len)
-{
-    if (!dst || max_len == 0) return 0;
-    portENTER_CRITICAL(&s_log_mux);
-    size_t n = s_log_len;
-    if (n >= max_len) n = max_len - 1U;
-    size_t start = (s_log_head + LOG_RING_CAP - n) % LOG_RING_CAP;
-    for (size_t i = 0; i < n; i++) {
-        dst[i] = s_log_ring[(start + i) % LOG_RING_CAP];
-    }
-    dst[n] = '\0';
-    portEXIT_CRITICAL(&s_log_mux);
-    return n;
-}
+#define RING_CAP_BYTES      (6U * 1024U * 1024U)
 
 typedef enum {
     CMD_SCAN = 1,
@@ -96,6 +52,7 @@ typedef struct {
     bool              do_eject;
     bool              passthrough;
     bool              do_upload;
+    bool              do_stream;
     uint32_t          eject_steps;
 } app_cmd_t;
 
@@ -103,13 +60,9 @@ static QueueHandle_t s_cmd_queue = NULL;
 static SemaphoreHandle_t s_st_mux = NULL;
 static scanner_app_status_t s_st = {0};
 
-static uint8_t *s_snapshot_buf = NULL;
-static size_t s_snapshot_cap = 0;
-static size_t s_snapshot_len = 0;
-static gl843_scan_mode_t s_snapshot_mode = GL843_MODE_SIMPLEX_300_COLOR;
-
 static volatile bool s_stop_requested = false;
 static volatile bool s_active_upload = false;
+static volatile bool s_active_stream = false;
 static volatile int64_t s_last_activity_us = 0;
 static volatile bool s_admin_ondemand = false;
 static volatile bool s_probe_now = false;
@@ -162,18 +115,42 @@ void scanner_app_get_status(scanner_app_status_t *out)
     xSemaphoreGive(s_st_mux);
 }
 
-const uint8_t *scanner_app_get_snapshot(size_t *out_len, gl843_scan_mode_t *out_mode)
+esp_err_t scanner_app_cmd_scan_stream(scan_side_t side, uint16_t dpi, scan_color_t color,
+                                      uint32_t max_blocks, bool do_eject, bool passthrough,
+                                      gl843_scan_mode_t *out_hw_mode)
 {
-    if (!s_st_mux) return NULL;
+    gl843_scan_mode_t hw_mode = app_config_resolve_hw_mode(side, dpi, color);
+    if (out_hw_mode) *out_hw_mode = hw_mode;
+
     xSemaphoreTake(s_st_mux, portMAX_DELAY);
-    size_t len = s_snapshot_len;
-    gl843_scan_mode_t mode = s_snapshot_mode;
-    bool ready = s_st.snapshot_ready;
+    scanner_state_t st = s_st.state;
+    if (st == SCANNER_STATE_DISCONNECTED || st == SCANNER_STATE_SCANNING ||
+        st == SCANNER_STATE_UPLOADING || st == SCANNER_STATE_BITING || st == SCANNER_STATE_EJECTING) {
+        xSemaphoreGive(s_st_mux);
+        return ESP_ERR_INVALID_STATE;
+    }
+    ring_stream_reset();
+    s_stop_requested = false;
+    s_active_stream = true;
+    app_cmd_t cmd = {
+        .type = CMD_SCAN,
+        .mode = hw_mode,
+        .side = side,
+        .color = color,
+        .max_blocks = max_blocks ? max_blocks : 3200U,
+        .do_eject = do_eject,
+        .passthrough = passthrough,
+        .do_upload = false,
+        .do_stream = true,
+    };
+    if (xQueueSend(s_cmd_queue, &cmd, 0) != pdTRUE) {
+        s_active_stream = false;
+        xSemaphoreGive(s_st_mux);
+        return ESP_ERR_TIMEOUT;
+    }
+    s_st.state = SCANNER_STATE_SCANNING;
     xSemaphoreGive(s_st_mux);
-    if (!ready || !s_snapshot_buf || len == 0) return NULL;
-    if (out_len) *out_len = len;
-    if (out_mode) *out_mode = mode;
-    return s_snapshot_buf;
+    return ESP_OK;
 }
 
 esp_err_t scanner_app_cmd_scan_profile(scan_side_t side, uint16_t dpi, scan_color_t color,
@@ -298,21 +275,16 @@ static bool on_scan_block(uint32_t block_idx, const uint8_t *pix_data, size_t pi
     if (s_stop_requested) return false;
 
     size_t total = pix_len + st_len;
-    if (s_snapshot_buf && (s_snapshot_len + total) <= s_snapshot_cap) {
-        memcpy(s_snapshot_buf + s_snapshot_len, pix_data, pix_len);
-        memcpy(s_snapshot_buf + s_snapshot_len + pix_len, st_data, st_len);
-        s_snapshot_len += total;
-    }
     if (total_bytes) *total_bytes += total;
 
     xSemaphoreTake(s_st_mux, portMAX_DELAY);
     s_st.cur_blocks = block_idx;
-    s_st.cur_bytes = total_bytes ? *total_bytes : s_snapshot_len;
+    s_st.cur_bytes = total_bytes ? *total_bytes : 0;
     snprintf(s_st.detail, sizeof(s_st.detail), "Block %" PRIu32 " · %u KB",
              block_idx, (unsigned)(s_st.cur_bytes / 1024U));
     xSemaphoreGive(s_st_mux);
 
-    if (s_active_upload) {
+    if (s_active_upload || s_active_stream) {
         if (ring_stream_write(pix_data, pix_len, 15000) != ESP_OK) return false;
         if (ring_stream_write(st_data, st_len, 15000) != ESP_OK) return false;
     }
@@ -320,22 +292,22 @@ static bool on_scan_block(uint32_t block_idx, const uint8_t *pix_data, size_t pi
 }
 
 static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_color_t color,
-                             uint32_t max_blocks, bool do_eject, bool passthrough, bool do_upload)
+                             uint32_t max_blocks, bool do_eject, bool passthrough,
+                             bool do_upload, bool do_stream)
 {
     const gl843_mode_profile_t *prof = gl843_get_mode_profile(mode);
     if (!prof) return;
 
     s_stop_requested = false;
     s_active_upload = do_upload;
-    ring_stream_reset();
+    s_active_stream = do_stream;
+    if (!do_stream) {
+        ring_stream_reset();
+    }
 
     xSemaphoreTake(s_st_mux, portMAX_DELAY);
-    s_st.snapshot_ready = false;
-    s_st.snapshot_bytes = 0;
     s_st.cur_blocks = 0;
     s_st.cur_bytes = 0;
-    s_snapshot_len = 0;
-    s_snapshot_mode = mode;
     s_st.state = SCANNER_STATE_SCANNING;
     snprintf(s_st.detail, sizeof(s_st.detail), "Calibrating %s", prof->name);
     xSemaphoreGive(s_st_mux);
@@ -357,7 +329,8 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
         gl843_safe_stop();
     }
 
-    ring_stream_finish(rc != ESP_OK);
+    ring_stream_finish(rc != ESP_OK || s_stop_requested);
+    s_active_stream = false;
 
     if (rc == ESP_OK && do_eject) {
         set_state_detail(SCANNER_STATE_EJECTING, passthrough ? "Passthrough" : "Return");
@@ -382,14 +355,16 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
     s_st.last_duration_ms = dur_ms;
     s_st.last_http_status = up_res.http_status;
     s_st.last_err = (rc != ESP_OK) ? rc : up_res.err;
-    s_st.snapshot_bytes = s_snapshot_len;
-    s_st.snapshot_ready = (s_snapshot_len > 0);
     if (rc != ESP_OK) {
         snprintf(s_st.last_msg, sizeof(s_st.last_msg), "Scan err: %s", esp_err_to_name(rc));
     } else if (do_upload) {
         snprintf(s_st.last_msg, sizeof(s_st.last_msg), "%s", up_res.msg);
+    } else if (do_stream) {
+        snprintf(s_st.last_msg, sizeof(s_st.last_msg), "Streamed %u KB to browser",
+                 (unsigned)(bytes_scanned / 1024U));
     } else {
-        snprintf(s_st.last_msg, sizeof(s_st.last_msg), "PSRAM snapshot OK (%u B)", (unsigned)s_snapshot_len);
+        snprintf(s_st.last_msg, sizeof(s_st.last_msg), "Scan OK (%u KB)",
+                 (unsigned)(bytes_scanned / 1024U));
     }
     xSemaphoreGive(s_st_mux);
 
@@ -510,7 +485,7 @@ static void handle_button_gesture(btn_gesture_t gest, bool paper_clamped, bool *
             gl843_scan_mode_t bmode = app_config_resolve_hw_mode(
                 rule->side, rule->dpi, rule->color);
             execute_scan_job(bmode, rule->side, rule->color,
-                             3200, cfg->auto_eject, rule->passthrough, cfg->auto_upload);
+                             3200, cfg->auto_eject, rule->passthrough, cfg->auto_upload, false);
             uint8_t r41 = 0xFF;
             gl843_poll_status_reg(&r41);
             *prev_paper = ((r41 & GL843_REG41_PAPER_EMPTY) == 0);
@@ -653,7 +628,6 @@ static void supervisor_task(void *arg)
 
 void app_main(void)
 {
-    s_orig_vprintf = esp_log_set_vprintf(log_ring_vprintf);
     ESP_LOGI(TAG, "=== Plustek D600 ESP32-S3 Standalone Appliance ===");
     ESP_LOGI(TAG, "PSRAM size: %u bytes, free PSRAM: %u bytes",
              (unsigned)esp_psram_get_size(),
@@ -663,18 +637,34 @@ void app_main(void)
     s_st_mux = xSemaphoreCreateMutex();
 
     ESP_ERROR_CHECK(app_config_init());
-    ESP_ERROR_CHECK(ring_stream_init(RING_CAP_BYTES));
 
-    s_snapshot_cap = SNAPSHOT_CAP_BYTES;
-    s_snapshot_buf = heap_caps_malloc(s_snapshot_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (!s_snapshot_buf) {
-        s_snapshot_cap = 1024U * 1024U;
-        s_snapshot_buf = heap_caps_malloc(s_snapshot_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    size_t ring_cap = RING_CAP_BYTES;
+    if (ring_stream_init(ring_cap) != ESP_OK) {
+        ring_cap = 4U * 1024U * 1024U;
+        ESP_ERROR_CHECK(ring_stream_init(ring_cap));
     }
-    if (s_snapshot_buf) {
-        ESP_LOGI(TAG, "PSRAM buffers ready: ring=%u MB, snapshot=%u KB",
-                 (unsigned)(RING_CAP_BYTES / (1024 * 1024)),
-                 (unsigned)(s_snapshot_cap / 1024));
+    ESP_LOGI(TAG, "PSRAM ring buffer ready: %u MB (snapshot/log_ring removed)",
+             (unsigned)(ring_cap / (1024U * 1024U)));
+
+    /* Check if BOOT button is held at boot/reset -> force AP + Config Web UI */
+    bool force_config_boot = false;
+    const int boot_gpio = CONFIG_D600_BOOT_BTN_GPIO;
+    if (boot_gpio >= 0) {
+        gpio_config_t io = {
+            .pin_bit_mask = (1ULL << boot_gpio),
+            .mode = GPIO_MODE_INPUT,
+            .pull_up_en = GPIO_PULLUP_ENABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_DISABLE,
+        };
+        gpio_config(&io);
+        if (gpio_get_level(boot_gpio) == 0) {
+            vTaskDelay(pdMS_TO_TICKS(100));
+            if (gpio_get_level(boot_gpio) == 0) {
+                force_config_boot = true;
+                ESP_LOGI(TAG, "BOOT held at reset -> forcing Config AP + Web UI");
+            }
+        }
     }
 
     ESP_ERROR_CHECK(status_led_init());
@@ -687,11 +677,15 @@ void app_main(void)
     bool start_web = true;
     if (boot_cfg) {
         app_config_get(boot_cfg);
-        if (boot_cfg->outbound_only && boot_cfg->wifi_ssid[0] != '\0') {
+        if (!force_config_boot && boot_cfg->outbound_only && boot_cfg->wifi_ssid[0] != '\0') {
             start_web = false;
             ESP_LOGI(TAG, "Outbound-Only mode active: Web UI off until BOOT button");
         }
         free(boot_cfg);
+    }
+    if (force_config_boot) {
+        s_admin_ondemand = true;
+        wifi_mgr_force_ap();
     }
     if (start_web) {
         ESP_ERROR_CHECK(web_server_start());
@@ -825,7 +819,7 @@ void app_main(void)
                 touch_activity();
                 if (cmd.type == CMD_SCAN) {
                     execute_scan_job(cmd.mode, cmd.side, cmd.color, cmd.max_blocks,
-                                     cmd.do_eject, cmd.passthrough, cmd.do_upload);
+                                     cmd.do_eject, cmd.passthrough, cmd.do_upload, cmd.do_stream);
                     gl843_poll_status_reg(&r41);
                     prev_paper = ((r41 & GL843_REG41_PAPER_EMPTY) == 0);
                     set_ready_state(prev_paper);
