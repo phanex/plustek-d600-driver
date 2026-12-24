@@ -77,6 +77,9 @@ esp_err_t scanner_app_cmd_stop(void);
 
 const char *scanner_state_name(scanner_state_t st);
 size_t scanner_app_copy_logs(char *dst, size_t max_len);
+esp_err_t scanner_app_cmd_dbg(const uint8_t *reg_pairs_data, uint8_t reg_pairs,
+                              bool reg_dump, uint32_t pause_poll_ms,
+                              uint32_t bulk_drain, bool stop_watch);
 
 #ifdef __cplusplus
 }

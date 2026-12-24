@@ -728,6 +728,51 @@ static esp_err_t handle_get_logs(httpd_req_t *req)
     return rc;
 }
 
+static esp_err_t handle_dbg_ctrl(httpd_req_t *req)
+{
+    touch_http();
+    uint8_t pairs[16] = {0};
+    uint8_t npairs = 0;
+    bool reg_dump = false;
+    bool stop_watch = false;
+    uint32_t pause_ms = 0;
+    uint32_t bulk_drain = 0;
+    if (req->content_len > 0) {
+        size_t len = 0;
+        char *body = read_req_body(req, 1024, &len);
+        if (body) {
+            cJSON *root = cJSON_ParseWithLength(body, len);
+            free(body);
+            if (root) {
+                cJSON *ra = cJSON_GetObjectItemCaseSensitive(root, "regs");
+                if (cJSON_IsArray(ra)) {
+                    cJSON *item = NULL;
+                    cJSON_ArrayForEach(item, ra) {
+                        if (npairs >= 8) break;
+                        if (cJSON_IsArray(item) && cJSON_GetArraySize(item) == 2) {
+                            pairs[npairs * 2] = (uint8_t)(cJSON_GetArrayItem(item, 0)->valueint & 0xFF);
+                            pairs[npairs * 2 + 1] = (uint8_t)(cJSON_GetArrayItem(item, 1)->valueint & 0xFF);
+                            npairs++;
+                        }
+                    }
+                }
+                cJSON *rd = cJSON_GetObjectItemCaseSensitive(root, "reg_dump");
+                if (cJSON_IsBool(rd)) reg_dump = cJSON_IsTrue(rd);
+                cJSON *sw = cJSON_GetObjectItemCaseSensitive(root, "stop_watch");
+                if (cJSON_IsBool(sw)) stop_watch = cJSON_IsTrue(sw);
+                cJSON *pm = cJSON_GetObjectItemCaseSensitive(root, "pause_poll_ms");
+                if (cJSON_IsNumber(pm) && pm->valueint > 0) pause_ms = (uint32_t)pm->valueint;
+                cJSON *bd = cJSON_GetObjectItemCaseSensitive(root, "bulk_drain");
+                if (cJSON_IsNumber(bd) && bd->valueint > 0) bulk_drain = (uint32_t)bd->valueint;
+                cJSON_Delete(root);
+            }
+        }
+    }
+    esp_err_t rc = scanner_app_cmd_dbg(pairs, npairs, reg_dump, pause_ms, bulk_drain, stop_watch);
+    return send_json_str(req, (rc == ESP_OK) ? "{\"ok\":true}" : "{\"error\":\"queue full\"}",
+                         (rc == ESP_OK) ? 200 : 409);
+}
+
 static void reboot_task(void *arg)
 {
     (void)arg;
@@ -813,6 +858,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/eject",           .method = HTTP_POST, .handler = handle_cmd_eject },
         { .uri = "/api/stop",            .method = HTTP_POST, .handler = handle_cmd_stop },
         { .uri = "/api/logs",            .method = HTTP_GET,  .handler = handle_get_logs },
+        { .uri = "/api/dbg_ctrl",        .method = HTTP_POST, .handler = handle_dbg_ctrl },
         { .uri = "/api/ota",             .method = HTTP_POST, .handler = handle_ota_post },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
