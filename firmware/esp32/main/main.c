@@ -87,6 +87,7 @@ typedef enum {
     CMD_EJECT,
     CMD_STOP,
     CMD_DBG_CTRL,
+    CMD_DBG_PRE_SCAN_REGS,
 } app_cmd_type_t;
 
 typedef struct {
@@ -111,6 +112,9 @@ typedef struct {
 static QueueHandle_t s_cmd_queue = NULL;
 static SemaphoreHandle_t s_st_mux = NULL;
 static scanner_app_status_t s_st = {0};
+
+static uint8_t s_pre_scan_regs[16] = {0};
+static uint8_t s_pre_scan_reg_pairs = 0;
 
 static volatile bool s_stop_requested = false;
 static volatile bool s_active_upload = false;
@@ -337,6 +341,18 @@ esp_err_t scanner_app_cmd_dbg(const uint8_t *reg_pairs_data, uint8_t reg_pairs,
     return (xQueueSend(s_cmd_queue, &cmd, 0) == pdTRUE) ? ESP_OK : ESP_ERR_TIMEOUT;
 }
 
+esp_err_t scanner_app_cmd_dbg_pre_scan(const uint8_t *reg_pairs_data, uint8_t reg_pairs)
+{
+    app_cmd_t cmd = {
+        .type = CMD_DBG_PRE_SCAN_REGS,
+        .dbg_reg_pairs = (reg_pairs > 8U) ? 8U : reg_pairs,
+    };
+    if (reg_pairs_data && cmd.dbg_reg_pairs > 0) {
+        memcpy(cmd.dbg_regs, reg_pairs_data, cmd.dbg_reg_pairs * 2U);
+    }
+    return (xQueueSend(s_cmd_queue, &cmd, 0) == pdTRUE) ? ESP_OK : ESP_ERR_TIMEOUT;
+}
+
 static bool on_scan_block(uint32_t block_idx, const uint8_t *pix_data, size_t pix_len,
                           const uint8_t *st_data, size_t st_len, void *user_ctx)
 {
@@ -390,6 +406,14 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
     esp_err_t rc = gl843_replay_pre_stream(mode);
     uint32_t blocks_read = 0;
     size_t bytes_scanned = 0;
+
+    if (rc == ESP_OK && s_pre_scan_reg_pairs > 0) {
+        /* Post-replay overrides: replay would overwrite these registers,
+         * so FS experiments (ACDCDIS/BUFSEL/MAXWD) must land here. */
+        rc = gl843_write_reg_pairs(s_pre_scan_regs, s_pre_scan_reg_pairs);
+        ESP_LOGI(TAG, "[DBG] pre-scan overrides (%u pairs) -> %s",
+                 (unsigned)s_pre_scan_reg_pairs, esp_err_to_name(rc));
+    }
 
     if (rc == ESP_OK) {
         set_state_detail(SCANNER_STATE_SCANNING, "%s", prof->name);
@@ -945,6 +969,17 @@ void app_main(void)
                     set_ready_state(prev_paper);
                 } else if (cmd.type == CMD_STOP) {
                     gl843_safe_stop();
+                } else if (cmd.type == CMD_DBG_PRE_SCAN_REGS) {
+                    s_pre_scan_reg_pairs = cmd.dbg_reg_pairs;
+                    if (s_pre_scan_reg_pairs > 0) {
+                        memcpy(s_pre_scan_regs, cmd.dbg_regs, s_pre_scan_reg_pairs * 2U);
+                    }
+                    ESP_LOGI(TAG, "[DBG] pre-scan overrides set: %u pairs",
+                             (unsigned)s_pre_scan_reg_pairs);
+                    for (uint8_t i = 0; i < s_pre_scan_reg_pairs; i++) {
+                        ESP_LOGI(TAG, "[DBG]   next scans: reg 0x%02X = 0x%02X",
+                                 s_pre_scan_regs[i * 2U], s_pre_scan_regs[i * 2U + 1U]);
+                    }
                 } else if (cmd.type == CMD_DBG_CTRL) {
                     if (cmd.dbg_reg_pairs > 0) {
                         esp_err_t we = gl843_ctrl_out(GL843_BREQ_BLOCK, GL843_WVAL_WRITE_REG, 0,

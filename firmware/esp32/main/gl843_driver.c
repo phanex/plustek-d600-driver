@@ -495,6 +495,31 @@ esp_err_t gl843_safe_stop(void)
     return err;
 }
 
+esp_err_t gl843_write_reg_pairs(const uint8_t *pairs, size_t npairs)
+{
+    if (!gl843_is_connected()) return ESP_ERR_INVALID_STATE;
+    if (!pairs || npairs == 0 || npairs > 8) return ESP_ERR_INVALID_ARG;
+    esp_err_t err = gl843_ctrl_out(GL843_BREQ_BLOCK, GL843_WVAL_WRITE_REG, 0,
+                                   pairs, (uint16_t)(npairs * 2U));
+    if (err == ESP_OK) {
+        for (size_t i = 0; i < npairs; i++) {
+            ESP_LOGI(TAG, "[OVERRIDE] reg 0x%02X = 0x%02X", pairs[i * 2U], pairs[i * 2U + 1U]);
+        }
+    }
+    return err;
+}
+
+esp_err_t gl843_scan_reset(void)
+{
+    static const uint8_t reset_regs[] = { 0x0E, 0x01 }; /* SCANRESET */
+    esp_err_t err = gl843_write_reg_pairs(reset_regs, 1);
+    if (err == ESP_OK) {
+        ESP_LOGW(TAG, "[RESET] GL843 SCANRESET issued; re-arm sensors before next scan");
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    return err;
+}
+
 static esp_err_t execute_paper_bite(void)
 {
     ESP_LOGI(TAG, "Executing verified 1:1 paper bite...");

@@ -57,10 +57,26 @@ esp_err_t gl843_bulk_out(const uint8_t *data, size_t len, uint32_t timeout_ms);
 esp_err_t gl843_bulk_in_exact(uint8_t *buf, size_t expected_len, uint32_t timeout_ms, size_t *actual_len);
 
 /**
- * Hardware safe stop: cuts PWM (0x7E=0), coils (0x5B=0), MTRPWR (0x02=0),
- * SCAN_EN (0x01=0xA2), and CIS LEDs off (0x6C=0x12, 0xA6=0x08).
+ * Safe stop writes: 0x7E=0 (GPOLED), 0x5B=0 (MTRTBL/GMMADDR hi),
+ * 0x02=0 (MTRPWR off, ACDCDIS stays 0), 0x01=0xA2 (SCAN off),
+ * 0x6C=0x12 / 0xA6=0x08 (GPIO sensor arm state).
+ * NOTE: this does not abort an autonomous GL843 buffer-full
+ * backtracking sequencer already in progress.
  */
 esp_err_t gl843_safe_stop(void);
+
+/**
+ * Write up to 8 register pairs ({reg, value, reg, value, ...}) in one
+ * 0x0083 block write. Used for post-replay FS overrides / experiments.
+ */
+esp_err_t gl843_write_reg_pairs(const uint8_t *pairs, size_t npairs);
+
+/**
+ * GL843 software reset (Reg 0x0E SCANRESET = 0x01): re-initialises lamp,
+ * motor, control registers and internal circuit, but not DRAM tables
+ * (gamma/shading/slope). Caller must re-arm sensors afterwards.
+ */
+esp_err_t gl843_scan_reset(void);
 
 /**
  * Power optical paper sensor GPIOs (Reg 0x6B..0xA6) for Reg 0x41 polling.

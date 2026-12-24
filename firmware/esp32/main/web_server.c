@@ -733,6 +733,9 @@ static esp_err_t handle_dbg_ctrl(httpd_req_t *req)
     touch_http();
     uint8_t pairs[16] = {0};
     uint8_t npairs = 0;
+    uint8_t pre_pairs[16] = {0};
+    uint8_t pre_npairs = 0;
+    bool pre_seen = false;
     bool reg_dump = false;
     bool stop_watch = false;
     uint32_t pause_ms = 0;
@@ -756,6 +759,19 @@ static esp_err_t handle_dbg_ctrl(httpd_req_t *req)
                         }
                     }
                 }
+                cJSON *pa = cJSON_GetObjectItemCaseSensitive(root, "pre_scan_regs");
+                if (cJSON_IsArray(pa)) {
+                    pre_seen = true;
+                    cJSON *item = NULL;
+                    cJSON_ArrayForEach(item, pa) {
+                        if (pre_npairs >= 8) break;
+                        if (cJSON_IsArray(item) && cJSON_GetArraySize(item) == 2) {
+                            pre_pairs[pre_npairs * 2] = (uint8_t)(cJSON_GetArrayItem(item, 0)->valueint & 0xFF);
+                            pre_pairs[pre_npairs * 2 + 1] = (uint8_t)(cJSON_GetArrayItem(item, 1)->valueint & 0xFF);
+                            pre_npairs++;
+                        }
+                    }
+                }
                 cJSON *rd = cJSON_GetObjectItemCaseSensitive(root, "reg_dump");
                 if (cJSON_IsBool(rd)) reg_dump = cJSON_IsTrue(rd);
                 cJSON *sw = cJSON_GetObjectItemCaseSensitive(root, "stop_watch");
@@ -769,6 +785,9 @@ static esp_err_t handle_dbg_ctrl(httpd_req_t *req)
         }
     }
     esp_err_t rc = scanner_app_cmd_dbg(pairs, npairs, reg_dump, pause_ms, bulk_drain, stop_watch);
+    if (rc == ESP_OK && pre_seen) {
+        rc = scanner_app_cmd_dbg_pre_scan(pre_pairs, pre_npairs);
+    }
     return send_json_str(req, (rc == ESP_OK) ? "{\"ok\":true}" : "{\"error\":\"queue full\"}",
                          (rc == ESP_OK) ? 200 : 409);
 }
