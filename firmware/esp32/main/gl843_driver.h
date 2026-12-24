@@ -67,9 +67,16 @@ esp_err_t gl843_safe_stop(void);
 
 /**
  * Write up to 8 register pairs ({reg, value, reg, value, ...}) in one
- * 0x0083 block write. Used for post-replay FS overrides / experiments.
+ * 0x0083 block write. Used for pre-start FS overrides / experiments.
  */
 esp_err_t gl843_write_reg_pairs(const uint8_t *pairs, size_t npairs);
+
+/**
+ * Configure up to 8 register pairs applied inside gl843_replay_pre_stream()
+ * immediately BEFORE the scan-enable write (0x01 = 0xA3/0xB3) and 0x0F = 0x01.
+ * Passing npairs = 0 clears overrides.
+ */
+void gl843_set_pre_scan_overrides(const uint8_t *pairs, size_t npairs);
 
 /**
  * GL843 software reset (Reg 0x0E SCANRESET = 0x01): re-initialises lamp,

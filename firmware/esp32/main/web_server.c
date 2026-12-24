@@ -864,6 +864,7 @@ esp_err_t web_server_start(void)
     if (err != ESP_OK) return err;
 
     const httpd_uri_t uris[] = {
+        { .uri = "/api/ota",             .method = HTTP_POST, .handler = handle_ota_post },
         { .uri = "/",                    .method = HTTP_GET,  .handler = handle_index },
         { .uri = "/config",              .method = HTTP_GET,  .handler = handle_config_page },
         { .uri = "/api/status",          .method = HTTP_GET,  .handler = handle_get_status },
@@ -878,10 +879,13 @@ esp_err_t web_server_start(void)
         { .uri = "/api/stop",            .method = HTTP_POST, .handler = handle_cmd_stop },
         { .uri = "/api/logs",            .method = HTTP_GET,  .handler = handle_get_logs },
         { .uri = "/api/dbg_ctrl",        .method = HTTP_POST, .handler = handle_dbg_ctrl },
-        { .uri = "/api/ota",             .method = HTTP_POST, .handler = handle_ota_post },
     };
+    _Static_assert(sizeof(uris) / sizeof(uris[0]) <= 18, "Increase cfg.max_uri_handlers to match uris[]");
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
-        httpd_register_uri_handler(srv, &uris[i]);
+        esp_err_t reg_err = httpd_register_uri_handler(srv, &uris[i]);
+        if (reg_err != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to register URI %s (%s)", uris[i].uri, esp_err_to_name(reg_err));
+        }
     }
     s_srv = srv;
     ESP_LOGI(TAG, "Web server started on port %u", cfg.server_port);

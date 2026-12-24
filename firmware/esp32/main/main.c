@@ -407,14 +407,6 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
     uint32_t blocks_read = 0;
     size_t bytes_scanned = 0;
 
-    if (rc == ESP_OK && s_pre_scan_reg_pairs > 0) {
-        /* Post-replay overrides: replay would overwrite these registers,
-         * so FS experiments (ACDCDIS/BUFSEL/MAXWD) must land here. */
-        rc = gl843_write_reg_pairs(s_pre_scan_regs, s_pre_scan_reg_pairs);
-        ESP_LOGI(TAG, "[DBG] pre-scan overrides (%u pairs) -> %s",
-                 (unsigned)s_pre_scan_reg_pairs, esp_err_to_name(rc));
-    }
-
     if (rc == ESP_OK) {
         set_state_detail(SCANNER_STATE_SCANNING, "%s", prof->name);
         rc = gl843_run_block_scan(mode, max_blocks, 2500, GL843_EJECT_NONE,
@@ -974,10 +966,11 @@ void app_main(void)
                     if (s_pre_scan_reg_pairs > 0) {
                         memcpy(s_pre_scan_regs, cmd.dbg_regs, s_pre_scan_reg_pairs * 2U);
                     }
-                    ESP_LOGI(TAG, "[DBG] pre-scan overrides set: %u pairs",
+                    gl843_set_pre_scan_overrides(s_pre_scan_regs, s_pre_scan_reg_pairs);
+                    ESP_LOGI(TAG, "[DBG] pre-start overrides set: %u pairs",
                              (unsigned)s_pre_scan_reg_pairs);
                     for (uint8_t i = 0; i < s_pre_scan_reg_pairs; i++) {
-                        ESP_LOGI(TAG, "[DBG]   next scans: reg 0x%02X = 0x%02X",
+                        ESP_LOGI(TAG, "[DBG]   next scans (before 0x01=0xA3): reg 0x%02X = 0x%02X",
                                  s_pre_scan_regs[i * 2U], s_pre_scan_regs[i * 2U + 1U]);
                     }
                 } else if (cmd.type == CMD_DBG_CTRL) {
