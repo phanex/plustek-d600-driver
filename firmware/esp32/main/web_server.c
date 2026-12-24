@@ -64,7 +64,7 @@ static const char COMMON_CSS[] =
 ".sub{font-size:.8rem;color:var(--mut);}"
 ".note{font-size:.83rem;min-height:1.1em;color:#34d399;}.note.bad{color:#f87171;}"
 ".pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;}"
-".cwrap{background:#020617;border:1px solid var(--bd);border-radius:8px;padding:6px;display:flex;justify-content:center;align-items:center;overflow:auto;max-height:70vh;}"
+".cwrap{background:#020617;border:1px solid var(--bd);border-radius:8px;padding:6px;display:flex;justify-content:center;align-items:flex-start;overflow:auto;max-height:70vh;}"
 ".cwrap canvas{max-width:100%;height:auto;border-radius:4px;background:#000;}"
 ".sliders{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;font-size:.78rem;color:var(--mut);}"
 ".sliders input[type=range]{padding:0;height:6px;border:0;}"
@@ -98,8 +98,8 @@ static const char SCAN_HTML_BODY[] =
 
 "<div class='actions'>"
 "<label class='chk'><input type='checkbox' id='opt_crop' checked onchange='renderAll()'> Auto-crop</label>"
-"<label class='chk'><input type='checkbox' id='opt_mir' checked onchange='renderAll()'> Mirror</label>"
-"<label class='chk'><input type='checkbox' id='opt_enh' onchange='renderAll()'> Auto-contrast</label>"
+"<label class='chk'><input type='checkbox' id='opt_deskew' checked onchange='renderAll()'> Auto-deskew</label>"
+"<label class='chk'><input type='checkbox' id='opt_enh' checked onchange='renderAll()'> Doc enhance</label>"
 "<span class='sub' style='margin-left:auto'>Eject: Passthrough</span>"
 "</div>"
 
@@ -137,19 +137,20 @@ static const char SCAN_HTML_BODY[] =
 "renderSeg();"
 "try{document.getElementById('api_url').value=localStorage.getItem('d600_api_url')||'';document.getElementById('api_auth').value=localStorage.getItem('d600_api_auth')||'';}catch(e){}"
 
+"function mirrorRow(rgba,w,h){const out=new Uint8ClampedArray(rgba.length);for(let y=0;y<h;y++){const ro=y*w*4;for(let x=0;x<w;x++){const s=ro+(w-1-x)*4,d=ro+x*4;out[d]=rgba[s];out[d+1]=rgba[s+1];out[d+2]=rgba[s+2];out[d+3]=rgba[s+3];}}return out;}"
 "function decodeRaw(buf,modeId,wantSide,wantColor){"
 "const m=MODES[modeId];if(!m)throw new Error('Unknown mode '+modeId);"
 "const nBlk=Math.floor(buf.length/m.blk);if(nBlk<1)throw new Error('Empty scan ('+buf.length+' B)');"
 "const h=nBlk*8,w=m.w,out=[];"
-"const makePage=(name,rgba,pw,ph)=>({name,rgba,w:pw,h:ph,rot:0,crop:{t:0,b:0,l:0,r:0},autoBox:null,cv:null});"
+"const makePage=(name,rgba,pw,ph,mir)=>{const rx=mir?mirrorRow(rgba,pw,ph):rgba;return{name,rgba:rx,w:pw,h:ph,dpi:m.dpi,wantColor,isGray:!!m.g,rot:0,crop:{t:0,b:0,l:0,r:0},autoBox:null,skew:null,enhCv:null,rawCv:null,cv:null};};"
 "if(!m.d&&!m.g){"
 "const r=new Uint8ClampedArray(w*h*4);let s=0,d=0;"
 "for(let i=0;i<w*h;i++){r[d++]=buf[s++];r[d++]=buf[s++];r[d++]=buf[s++];r[d++]=255;}"
-"out.push(makePage('front',r,w,h));"
+"out.push(makePage('front',r,w,h,true));"
 "}else if(!m.d&&m.g){"
 "const r=new Uint8ClampedArray(w*h*4);let d=0;"
 "for(let i=0;i<w*h;i++){const v=buf[i];r[d++]=v;r[d++]=v;r[d++]=v;r[d++]=255;}"
-"out.push(makePage('front',r,w,h));"
+"out.push(makePage('front',r,w,h,true));"
 "}else if(m.d&&!m.g){"
 "const hl=w*3,ls=w*6;"
 "const f=new Uint8ClampedArray(w*h*4),rr=new Uint8ClampedArray(w*h*4);"
@@ -157,52 +158,124 @@ static const char SCAN_HTML_BODY[] =
 "for(let x=0;x<w;x++){const a=base+x*3,b=base+hl+x*3;"
 "f[d]=buf[a];f[d+1]=buf[b+1];f[d+2]=buf[a+2];f[d+3]=255;"
 "rr[d]=buf[b];rr[d+1]=buf[a+1];rr[d+2]=buf[b+2];rr[d+3]=255;d+=4;}}"
-"if(wantSide!=='back')out.push(makePage('front',f,w,h));"
-"if(wantSide!=='front')out.push(makePage('rear',rr,w,h));"
+"if(wantSide!=='back')out.push(makePage('front',f,w,h,true));"
+"if(wantSide!=='front')out.push(makePage('rear',rr,w,h,false));"
 "}else{"
 "const ls=w*2,f=new Uint8ClampedArray(w*h*4),rr=new Uint8ClampedArray(w*h*4);"
 "for(let y=0;y<h;y++){const base=y*ls;let d=y*w*4;"
 "for(let x=0;x<w;x++){const vf=buf[base+x],vr=buf[base+w+x];"
 "f[d]=f[d+1]=f[d+2]=vf;f[d+3]=255;rr[d]=rr[d+1]=rr[d+2]=vr;rr[d+3]=255;d+=4;}}"
-"if(wantSide!=='back')out.push(makePage('front',f,w,h));"
-"if(wantSide!=='front')out.push(makePage('rear',rr,w,h));"
+"if(wantSide!=='back')out.push(makePage('front',f,w,h,true));"
+"if(wantSide!=='front')out.push(makePage('rear',rr,w,h,false));"
 "}"
-"if(wantColor==='bw'){out.forEach(p=>{const a=p.rgba;for(let i=0;i<a.length;i+=4){const g=0.299*a[i]+0.587*a[i+1]+0.114*a[i+2];const v=g>=140?255:0;a[i]=a[i+1]=a[i+2]=v;}});}"
-"else if(wantColor==='gray'&&!m.g){out.forEach(p=>{const a=p.rgba;for(let i=0;i<a.length;i+=4){const v=Math.round(0.299*a[i]+0.587*a[i+1]+0.114*a[i+2]);a[i]=a[i+1]=a[i+2]=v;}});}"
+"if(wantColor==='gray'){out.forEach(p=>{if(p.isGray)return;const a=p.rgba;for(let i=0;i<a.length;i+=4){const v=Math.round(0.299*a[i]+0.587*a[i+1]+0.114*a[i+2]);a[i]=a[i+1]=a[i+2]=v;}});}"
 "return out;}"
 
-"function findAutoCrop(p){"
-"const {rgba,w,h}=p;let top=0,bot=h-1,left=0,right=w-1;"
-"const rowHas=y=>{let gt=0;const off=y*w*4;for(let x=0;x<w;x+=4){const i=off+x*4;if(rgba[i]+rgba[i+1]+rgba[i+2]>90)gt++;}return gt*100>(w/4)*2;};"
-"while(top<h-1&&!rowHas(top))top++;"
-"while(bot>top&&!rowHas(bot))bot--;"
-"const colHas=x=>{let gt=0;for(let y=top;y<=bot;y+=4){const i=(y*w+x)*4;if(rgba[i]+rgba[i+1]+rgba[i+2]>90)gt++;}return gt*100>Math.max(1,(bot-top)/4)*2;};"
-"while(left<w-1&&!colHas(left))left++;"
-"while(right>left&&!colHas(right))right--;"
-"if(bot-top<10||right-left<10)return{x:0,y:0,w,h};"
+"function findAutoCrop(rgba,w,h){"
+"let top=0,bot=h-1,left=0,right=w-1;"
+"const lum=i=>0.299*rgba[i]+0.587*rgba[i+1]+0.114*rgba[i+2];"
+"const xs=[];for(let x=0;x<w;x+=4)xs.push(x);"
+"const rNeed=Math.max(1,Math.floor(xs.length*0.15));"
+"const rHit=y=>{let g=0,o=y*w*4;for(let k=0;k<xs.length;k++){if(lum(o+xs[k]*4)>36&&++g>rNeed)return true;}return false;};"
+"while(top<h-1&&!rHit(top))top++;"
+"while(bot>top&&!rHit(bot))bot--;"
+"const ys=[];for(let y=top;y<=bot;y+=4)ys.push(y);"
+"const cNeed=Math.max(1,Math.floor(ys.length*0.15));"
+"const cHit=x=>{let g=0;for(let k=0;k<ys.length;k++){if(lum((ys[k]*w+x)*4)>36&&++g>cNeed)return true;}return false;};"
+"while(left<w-1&&!cHit(left))left++;"
+"while(right>left&&!cHit(right))right--;"
+"top=Math.max(0,top-4);bot=Math.min(h-1,bot+4);left=Math.max(0,left-4);right=Math.min(w-1,right+4);"
+"if(bot-top<32||right-left<32)return{x:0,y:0,w,h};"
 "return{x:left,y:top,w:right-left+1,h:bot-top+1};}"
+
+"function estimateSkew(rgba,w,h,bx){"
+"const sc=Math.min(1,260/bx.w,420/bx.h);const tw=Math.max(32,Math.round(bx.w*sc)),th=Math.max(32,Math.round(bx.h*sc));"
+"const g=new Uint8Array(tw*th);let mn=255,mx=0;"
+"for(let y=0;y<th;y++){const sy=Math.min(h-1,Math.floor(bx.y+(y+0.5)/sc));for(let x=0;x<tw;x++){const sx=Math.min(w-1,Math.floor(bx.x+(x+0.5)/sc));const i=(sy*w+sx)*4;const v=Math.round(0.299*rgba[i]+0.587*rgba[i+1]+0.114*rgba[i+2]);g[y*tw+x]=v;if(v<mn)mn=v;if(v>mx)mx=v;}}"
+"if(mx-mn<30)return 0;"
+"const edge=new Uint8Array(tw*th);const thr=Math.max(24,Math.round((mx-mn)*0.22));let nEdge=0;"
+"for(let y=1;y<th-1;y++){const ro=y*tw;for(let x=1;x<tw-1;x++){const d=Math.abs(g[ro+x+1]-g[ro+x-1])+Math.abs(g[ro+tw+x]-g[ro-tw+x]);if(d>thr&&g[ro+x]>28){edge[ro+x]=1;nEdge++;}}}"
+"if(nEdge<80)return 0;"
+"const score=deg=>{const t=Math.tan(deg*Math.PI/180);const rows=new Int32Array(th+40);const off=20;"
+"for(let y=0;y<th;y+=2){const ro=y*tw;for(let x=0;x<tw;x+=2){if(!edge[ro+x])continue;const ry=Math.round(y+(x-tw/2)*t)+off;if(ry>=0&&ry<rows.length)rows[ry]++;}}"
+"let s1=0,s2=0;for(let i=0;i<rows.length;i++){const v=rows[i];s1+=v;s2+=v*v;}return s2-s1*s1/rows.length;};"
+"let best=0,bv=-1;for(let a=-8;a<=8;a+=0.5){const v=score(a);if(v>bv){bv=v;best=a;}}"
+"let fb=best;for(let a=best-0.5;a<=best+0.5;a+=0.1){const v=score(a);if(v>bv){bv=v;fb=a;}}"
+"return Math.abs(fb)>=0.15?fb:0;}"
+
+"function morphClose(src,w,h,r){"
+"const t1=new Float32Array(w*h),t2=new Float32Array(w*h),out=new Float32Array(w*h);"
+"for(let y=0;y<h;y++){const o=y*w;for(let x=0;x<w;x++){let m=0;for(let k=-r;k<=r;k++){const xx=x+k;if(xx>=0&&xx<w&&src[o+xx]>m)m=src[o+xx];}t1[o+x]=m;}}"
+"for(let y=0;y<h;y++){for(let x=0;x<w;x++){let m=0;for(let k=-r;k<=r;k++){const yy=y+k;if(yy>=0&&yy<h&&t1[yy*w+x]>m)m=t1[yy*w+x];}t2[y*w+x]=m;}}"
+"for(let y=0;y<h;y++){const o=y*w;for(let x=0;x<w;x++){let m=255;for(let k=-r;k<=r;k++){const xx=x+k;if(xx>=0&&xx<w&&t2[o+xx]<m)m=t2[o+xx];}t1[o+x]=m;}}"
+"for(let y=0;y<h;y++){for(let x=0;x<w;x++){let m=255;for(let k=-r;k<=r;k++){const yy=y+k;if(yy>=0&&yy<h&&t1[yy*w+x]<m)m=t1[yy*w+x];}out[y*w+x]=m;}}"
+"return out;}"
+
+"function boxBlur(src,w,h,r){"
+"const t=new Float32Array(w*h),out=new Float32Array(w*h);"
+"for(let y=0;y<h;y++){const o=y*w;for(let x=0;x<w;x++){let s=0,c=0;for(let k=-r;k<=r;k++){const xx=x+k;if(xx>=0&&xx<w){s+=src[o+xx];c++;}}t[o+x]=s/c;}}"
+"for(let y=0;y<h;y++){for(let x=0;x<w;x++){let s=0,c=0;for(let k=-r;k<=r;k++){const yy=y+k;if(yy>=0&&yy<h){s+=t[yy*w+x];c++;}}out[y*w+x]=s/c;}}"
+"return out;}"
+
+"function buildEnhanced(p){"
+"if(p.enhCv)return p.enhCv;"
+"const {rgba,w,h,dpi,wantColor}=p;const n=w*h;"
+"const lum=new Uint8Array(n);for(let i=0,j=0;i<n;i++,j+=4)lum[i]=Math.round(0.299*rgba[j]+0.587*rgba[j+1]+0.114*rgba[j+2]);"
+"const sw=Math.max(16,Math.round(w/8)),sh=Math.max(16,Math.round(h/8));"
+"const small=new Float32Array(sw*sh);"
+"for(let y=0;y<sh;y++){const y0=Math.floor(y*h/sh),y1=Math.max(y0+1,Math.floor((y+1)*h/sh));"
+"for(let x=0;x<sw;x++){const x0=Math.floor(x*w/sw),x1=Math.max(x0+1,Math.floor((x+1)*w/sw));"
+"let s=0,c=0;for(let yy=y0;yy<y1;yy++){const ro=yy*w;for(let xx=x0;xx<x1;xx++){s+=lum[ro+xx];c++;}}small[y*sw+x]=s/c;}}"
+"const cl=morphClose(small,sw,sh,4);const br=Math.min(dpi>=600?7:5,Math.max(2,Math.floor(Math.min(sw,sh)/4)));"
+"const bgS=boxBlur(cl,sw,sh,br);"
+"const hist=new Uint32Array(256);const norm=new Uint8Array(n);"
+"for(let y=0;y<h;y++){const fy=Math.min(sh-1.001,y*(sh-1)/Math.max(1,h-1)),iy=Math.floor(fy),dy=fy-iy;"
+"for(let x=0;x<w;x++){const fx=Math.min(sw-1.001,x*(sw-1)/Math.max(1,w-1)),ix=Math.floor(fx),dx=fx-ix;"
+"const b00=bgS[iy*sw+ix],b10=bgS[iy*sw+ix+1],b01=bgS[(iy+1)*sw+ix],b11=bgS[(iy+1)*sw+ix+1];"
+"const bg=Math.max(16,(b00*(1-dx)+b10*dx)*(1-dy)+(b01*(1-dx)+b11*dx)*dy);"
+"const idx=y*w+x;const v=Math.min(255,Math.round(lum[idx]*255/bg));norm[idx]=v;hist[v]++;}}"
+"const pct=q=>{const tgt=n*q;let acc=0;for(let i=0;i<256;i++){acc+=hist[i];if(acc>=tgt)return i;}return 255;};"
+"const bp=Math.min(68,pct(0.015)),wp=Math.max(212,pct(0.90)),span=Math.max(32,wp-bp);"
+"const lut=new Uint8Array(256);const gm=wantColor==='color'?1.08:1.12;"
+"for(let i=0;i<256;i++){let t=Math.max(0,Math.min(1,(i-bp)/span));let v=Math.round(Math.pow(t,gm)*255);if(v>=238)v=255;lut[i]=v;}"
+"const out=new Uint8ClampedArray(rgba.length);"
+"for(let i=0,j=0;i<n;i++,j+=4){const nl=lut[norm[i]];"
+"if(wantColor==='bw'){const v=nl>=165?255:0;out[j]=out[j+1]=out[j+2]=v;}"
+"else if(wantColor==='gray'||p.isGray){out[j]=out[j+1]=out[j+2]=nl;}"
+"else{const r=rgba[j],g=rgba[j+1],b=rgba[j+2],ol=Math.max(1,lum[i]);"
+"const sat=Math.max(r,g,b)-Math.min(r,g,b);"
+"if(nl>235&&sat<22){out[j]=out[j+1]=out[j+2]=255;}"
+"else{const cw=Math.max(0,Math.min(1,(sat-18)/32));const tl=nl*(1-cw)+ol*cw;const k=tl/ol;"
+"out[j]=Math.min(255,Math.round(r*k));out[j+1]=Math.min(255,Math.round(g*k));out[j+2]=Math.min(255,Math.round(b*k));}}"
+"out[j+3]=255;}"
+"const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').putImageData(new ImageData(out,w,h),0,0);"
+"p.enhCv=c;return c;}"
+
+"function getRawCv(p){if(!p.rawCv){const c=document.createElement('canvas');c.width=p.w;c.height=p.h;"
+"if(p.wantColor==='bw'){const a=new Uint8ClampedArray(p.rgba.length);for(let i=0;i<a.length;i+=4){const v=(0.299*p.rgba[i]+0.587*p.rgba[i+1]+0.114*p.rgba[i+2])>=140?255:0;a[i]=a[i+1]=a[i+2]=v;a[i+3]=255;}c.getContext('2d').putImageData(new ImageData(a,p.w,p.h),0,0);}"
+"else{c.getContext('2d').putImageData(new ImageData(p.rgba,p.w,p.h),0,0);}p.rawCv=c;}return p.rawCv;}"
 
 "function renderPage(idx){"
 "const p=pages[idx];if(!p)return;"
 "const doCrop=document.getElementById('opt_crop').checked;"
-"const doMir=document.getElementById('opt_mir').checked;"
+"const doDesk=document.getElementById('opt_deskew').checked;"
 "const doEnh=document.getElementById('opt_enh').checked;"
-"if(!p.autoBox)p.autoBox=findAutoCrop(p);"
+"if(!p.autoBox)p.autoBox=findAutoCrop(p.rgba,p.w,p.h);"
+"if(p.skew===null)p.skew=estimateSkew(p.rgba,p.w,p.h,p.autoBox);"
 "const bx=doCrop?p.autoBox:{x:0,y:0,w:p.w,h:p.h};"
 "const sx=Math.max(0,Math.min(p.w-1,Math.round(bx.x+bx.w*p.crop.l/100)));"
 "const sy=Math.max(0,Math.min(p.h-1,Math.round(bx.y+bx.h*p.crop.t/100)));"
 "const sw=Math.max(1,Math.min(p.w-sx,Math.round(bx.w*(100-p.crop.l-p.crop.r)/100)));"
 "const sh=Math.max(1,Math.min(p.h-sy,Math.round(bx.h*(100-p.crop.t-p.crop.b)/100)));"
-"const tmp=document.createElement('canvas');tmp.width=p.w;tmp.height=p.h;"
-"const tctx=tmp.getContext('2d');const id=new ImageData(p.rgba,p.w,p.h);tctx.putImageData(id,0,0);"
+"const src=doEnh?buildEnhanced(p):getRawCv(p);"
 "const cv=p.cv;const rot=((p.rot%360)+360)%360;const swap=(rot===90||rot===270);"
+"const desk=doDesk?p.skew:0;"
 "cv.width=swap?sh:sw;cv.height=swap?sw:sh;"
 "const ctx=cv.getContext('2d');ctx.save();"
-"if(doEnh)ctx.filter='contrast(1.18) brightness(1.06)';"
-"ctx.translate(cv.width/2,cv.height/2);ctx.rotate(rot*Math.PI/180);"
-"if(doMir)ctx.scale(-1,1);"
-"ctx.drawImage(tmp,sx,sy,sw,sh,-sw/2,-sh/2,sw,sh);ctx.restore();"
-"const info=document.getElementById('pi_'+idx);if(info)info.textContent=cv.width+'×'+cv.height+' px · rot '+rot+'°';}"
+"ctx.fillStyle=doEnh?'#fff':'#000';ctx.fillRect(0,0,cv.width,cv.height);"
+"ctx.translate(cv.width/2,cv.height/2);ctx.rotate((rot+desk)*Math.PI/180);"
+"ctx.drawImage(src,sx,sy,sw,sh,-sw/2,-sh/2,sw,sh);ctx.restore();"
+"const info=document.getElementById('pi_'+idx);if(info)info.textContent=cv.width+'×'+cv.height+' px · rot '+rot+'°'+(desk?(' · skew '+(-desk).toFixed(1)+'°'):'');}"
 
 "function renderAll(){pages.forEach((_,i)=>renderPage(i));}"
 "function rotPage(i,d){pages[i].rot+=d;renderPage(i);}"
@@ -716,82 +789,6 @@ static esp_err_t handle_cmd_stop(httpd_req_t *req)
     return send_json_str(req, "{\"ok\":true}", 200);
 }
 
-static esp_err_t handle_get_logs(httpd_req_t *req)
-{
-    touch_http();
-    char *buf = malloc(32768);
-    if (!buf) return send_json_str(req, "{\"error\":\"oom\"}", 500);
-    size_t n = scanner_app_copy_logs(buf, 32768);
-    httpd_resp_set_type(req, "text/plain; charset=utf-8");
-    esp_err_t rc = httpd_resp_send(req, buf, (ssize_t)n);
-    free(buf);
-    return rc;
-}
-
-static esp_err_t handle_dbg_ctrl(httpd_req_t *req)
-{
-    touch_http();
-    uint8_t pairs[16] = {0};
-    uint8_t npairs = 0;
-    uint8_t pre_pairs[16] = {0};
-    uint8_t pre_npairs = 0;
-    bool pre_seen = false;
-    bool reg_dump = false;
-    bool stop_watch = false;
-    uint32_t pause_ms = 0;
-    uint32_t bulk_drain = 0;
-    if (req->content_len > 0) {
-        size_t len = 0;
-        char *body = read_req_body(req, 1024, &len);
-        if (body) {
-            cJSON *root = cJSON_ParseWithLength(body, len);
-            free(body);
-            if (root) {
-                cJSON *ra = cJSON_GetObjectItemCaseSensitive(root, "regs");
-                if (cJSON_IsArray(ra)) {
-                    cJSON *item = NULL;
-                    cJSON_ArrayForEach(item, ra) {
-                        if (npairs >= 8) break;
-                        if (cJSON_IsArray(item) && cJSON_GetArraySize(item) == 2) {
-                            pairs[npairs * 2] = (uint8_t)(cJSON_GetArrayItem(item, 0)->valueint & 0xFF);
-                            pairs[npairs * 2 + 1] = (uint8_t)(cJSON_GetArrayItem(item, 1)->valueint & 0xFF);
-                            npairs++;
-                        }
-                    }
-                }
-                cJSON *pa = cJSON_GetObjectItemCaseSensitive(root, "pre_scan_regs");
-                if (cJSON_IsArray(pa)) {
-                    pre_seen = true;
-                    cJSON *item = NULL;
-                    cJSON_ArrayForEach(item, pa) {
-                        if (pre_npairs >= 8) break;
-                        if (cJSON_IsArray(item) && cJSON_GetArraySize(item) == 2) {
-                            pre_pairs[pre_npairs * 2] = (uint8_t)(cJSON_GetArrayItem(item, 0)->valueint & 0xFF);
-                            pre_pairs[pre_npairs * 2 + 1] = (uint8_t)(cJSON_GetArrayItem(item, 1)->valueint & 0xFF);
-                            pre_npairs++;
-                        }
-                    }
-                }
-                cJSON *rd = cJSON_GetObjectItemCaseSensitive(root, "reg_dump");
-                if (cJSON_IsBool(rd)) reg_dump = cJSON_IsTrue(rd);
-                cJSON *sw = cJSON_GetObjectItemCaseSensitive(root, "stop_watch");
-                if (cJSON_IsBool(sw)) stop_watch = cJSON_IsTrue(sw);
-                cJSON *pm = cJSON_GetObjectItemCaseSensitive(root, "pause_poll_ms");
-                if (cJSON_IsNumber(pm) && pm->valueint > 0) pause_ms = (uint32_t)pm->valueint;
-                cJSON *bd = cJSON_GetObjectItemCaseSensitive(root, "bulk_drain");
-                if (cJSON_IsNumber(bd) && bd->valueint > 0) bulk_drain = (uint32_t)bd->valueint;
-                cJSON_Delete(root);
-            }
-        }
-    }
-    esp_err_t rc = scanner_app_cmd_dbg(pairs, npairs, reg_dump, pause_ms, bulk_drain, stop_watch);
-    if (rc == ESP_OK && pre_seen) {
-        rc = scanner_app_cmd_dbg_pre_scan(pre_pairs, pre_npairs);
-    }
-    return send_json_str(req, (rc == ESP_OK) ? "{\"ok\":true}" : "{\"error\":\"queue full\"}",
-                         (rc == ESP_OK) ? 200 : 409);
-}
-
 static void reboot_task(void *arg)
 {
     (void)arg;
@@ -877,8 +874,6 @@ esp_err_t web_server_start(void)
         { .uri = "/api/bite",            .method = HTTP_POST, .handler = handle_cmd_bite },
         { .uri = "/api/eject",           .method = HTTP_POST, .handler = handle_cmd_eject },
         { .uri = "/api/stop",            .method = HTTP_POST, .handler = handle_cmd_stop },
-        { .uri = "/api/logs",            .method = HTTP_GET,  .handler = handle_get_logs },
-        { .uri = "/api/dbg_ctrl",        .method = HTTP_POST, .handler = handle_dbg_ctrl },
     };
     _Static_assert(sizeof(uris) / sizeof(uris[0]) <= 18, "Increase cfg.max_uri_handlers to match uris[]");
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {

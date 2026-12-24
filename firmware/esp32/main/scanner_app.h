@@ -76,14 +76,6 @@ esp_err_t scanner_app_cmd_eject(uint32_t reverse_steps, bool passthrough);
 esp_err_t scanner_app_cmd_stop(void);
 
 const char *scanner_state_name(scanner_state_t st);
-size_t scanner_app_copy_logs(char *dst, size_t max_len);
-esp_err_t scanner_app_cmd_dbg(const uint8_t *reg_pairs_data, uint8_t reg_pairs,
-                              bool reg_dump, uint32_t pause_poll_ms,
-                              uint32_t bulk_drain, bool stop_watch);
-/* Register pairs applied after gl843_replay_pre_stream() and before the
- * block loop of every following scan job, until replaced/cleared (0 pairs).
- * Debug/experiment hook for FS buffer-full behaviour (ACDCDIS/BUFSEL/...). */
-esp_err_t scanner_app_cmd_dbg_pre_scan(const uint8_t *reg_pairs_data, uint8_t reg_pairs);
 
 #ifdef __cplusplus
 }

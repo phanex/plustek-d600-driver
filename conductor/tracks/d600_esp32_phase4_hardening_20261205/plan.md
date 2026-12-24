@@ -17,7 +17,8 @@
   - Commit message: `ci: make firmware build manual/tag-only; snapshot phase 4 for first compile`
   - No source edits to `firmware/esp32/main/` in this commit; the point is to fail or pass honestly.
   - Expectation: this is the **first time** the Phase 4 sources are compiled by ESP-IDF at all — `status_led.c.obj` is absent from the local build tree and `.ninja_log` has no `status_led` entry, so a first-attempt failure is a normal outcome, not a regression.
-- [ ] Task 0.2: Record the run id, target, and compiler warnings in this plan (`[CI: <run-id> OK|FAIL]`) and fix any compile error before Task 1.1.
+- [x] Task 0.2: Record the run id, target, and compiler warnings in this plan (`[CI: <run-id> OK|FAIL]`) and fix any compile error before Task 1.1.
+  - `[CI: 51668103819 OK]` (`exp/fs-bufferfull-pre-scan-regs` @ `f4f025e`, target `esp32s3`, ESP-IDF `v5.4.4`, 2m50s) — built cleanly and OTA-flashed to `ota_1` (`http://192.168.0.134`). Also fixed silent `/api/ota` 404 caused by `cfg.max_uri_handlers=14` with 15 URIs (`4c04b62` -> `18`, hardened in `f4f025e` with `/api/ota` at index `0` + `_Static_assert` + registration error logging).
   - Known risk areas to watch in the log: `driver/gpio.h` and `driver/rmt_tx.h` availability with the current `REQUIRES` list (`main/CMakeLists.txt`), `CONFIG_D600_LED_*` symbols being undefined until `Kconfig.projbuild` is registered, and `gpio_config()` return-value warnings.
 - [ ] Task 0.3: Confirm shipping posture for accepted-risk F-12 and record the answer in spec.md §2 (factory defaults vs. operator-enabled `outbound_only`).
 - [ ] Task 0.4: Phase Verification & Checkpoint (Refer to workflow.md) `[checkpoint: ]`

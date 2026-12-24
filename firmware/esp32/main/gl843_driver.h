@@ -66,26 +66,6 @@ esp_err_t gl843_bulk_in_exact(uint8_t *buf, size_t expected_len, uint32_t timeou
 esp_err_t gl843_safe_stop(void);
 
 /**
- * Write up to 8 register pairs ({reg, value, reg, value, ...}) in one
- * 0x0083 block write. Used for pre-start FS overrides / experiments.
- */
-esp_err_t gl843_write_reg_pairs(const uint8_t *pairs, size_t npairs);
-
-/**
- * Configure up to 8 register pairs applied inside gl843_replay_pre_stream()
- * immediately BEFORE the scan-enable write (0x01 = 0xA3/0xB3) and 0x0F = 0x01.
- * Passing npairs = 0 clears overrides.
- */
-void gl843_set_pre_scan_overrides(const uint8_t *pairs, size_t npairs);
-
-/**
- * GL843 software reset (Reg 0x0E SCANRESET = 0x01): re-initialises lamp,
- * motor, control registers and internal circuit, but not DRAM tables
- * (gamma/shading/slope). Caller must re-arm sensors afterwards.
- */
-esp_err_t gl843_scan_reset(void);
-
-/**
  * Power optical paper sensor GPIOs (Reg 0x6B..0xA6) for Reg 0x41 polling.
  */
 esp_err_t gl843_arm_sensors(void);

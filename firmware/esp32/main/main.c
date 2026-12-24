@@ -34,60 +34,13 @@
 
 static const char *TAG = "d600_main";
 
-#define RING_CAP_BYTES      (6U * 1024U * 1024U)
-#define LOG_RING_CAP        32768U
-
-static char *s_log_ring = NULL;
-static size_t s_log_head = 0;
-static size_t s_log_len = 0;
-static portMUX_TYPE s_log_mux = portMUX_INITIALIZER_UNLOCKED;
-static vprintf_like_t s_orig_vprintf = NULL;
-
-static int log_ring_vprintf(const char *fmt, va_list ap)
-{
-    if (s_log_ring) {
-        char tmp[320];
-        va_list ap_copy;
-        va_copy(ap_copy, ap);
-        int n = vsnprintf(tmp, sizeof(tmp), fmt, ap_copy);
-        va_end(ap_copy);
-        if (n > 0) {
-            size_t len = (size_t)n;
-            if (len >= sizeof(tmp)) len = sizeof(tmp) - 1;
-            portENTER_CRITICAL(&s_log_mux);
-            for (size_t i = 0; i < len; i++) {
-                s_log_ring[s_log_head] = tmp[i];
-                s_log_head = (s_log_head + 1U) % LOG_RING_CAP;
-                if (s_log_len < LOG_RING_CAP) s_log_len++;
-            }
-            portEXIT_CRITICAL(&s_log_mux);
-        }
-    }
-    return s_orig_vprintf ? s_orig_vprintf(fmt, ap) : vprintf(fmt, ap);
-}
-
-size_t scanner_app_copy_logs(char *dst, size_t max_len)
-{
-    if (!dst || !s_log_ring || max_len == 0) return 0;
-    portENTER_CRITICAL(&s_log_mux);
-    size_t n = s_log_len;
-    if (n >= max_len) n = max_len - 1U;
-    size_t start = (s_log_head + LOG_RING_CAP - n) % LOG_RING_CAP;
-    for (size_t i = 0; i < n; i++) {
-        dst[i] = s_log_ring[(start + i) % LOG_RING_CAP];
-    }
-    dst[n] = '\0';
-    portEXIT_CRITICAL(&s_log_mux);
-    return n;
-}
+#define RING_CAP_BYTES      (7U * 1024U * 1024U)
 
 typedef enum {
     CMD_SCAN = 1,
     CMD_BITE,
     CMD_EJECT,
     CMD_STOP,
-    CMD_DBG_CTRL,
-    CMD_DBG_PRE_SCAN_REGS,
 } app_cmd_type_t;
 
 typedef struct {
@@ -101,20 +54,11 @@ typedef struct {
     bool              do_upload;
     bool              do_stream;
     uint32_t          eject_steps;
-    uint8_t           dbg_regs[16];
-    uint8_t           dbg_reg_pairs;
-    bool              dbg_reg_dump;
-    uint32_t          dbg_pause_ms;
-    uint32_t          dbg_bulk_drain;
-    bool              dbg_stop_watch;
 } app_cmd_t;
 
 static QueueHandle_t s_cmd_queue = NULL;
 static SemaphoreHandle_t s_st_mux = NULL;
 static scanner_app_status_t s_st = {0};
-
-static uint8_t s_pre_scan_regs[16] = {0};
-static uint8_t s_pre_scan_reg_pairs = 0;
 
 static volatile bool s_stop_requested = false;
 static volatile bool s_active_upload = false;
@@ -323,36 +267,6 @@ esp_err_t scanner_app_cmd_stop(void)
     return ESP_OK;
 }
 
-esp_err_t scanner_app_cmd_dbg(const uint8_t *reg_pairs_data, uint8_t reg_pairs,
-                              bool reg_dump, uint32_t pause_poll_ms,
-                              uint32_t bulk_drain, bool stop_watch)
-{
-    app_cmd_t cmd = {
-        .type = CMD_DBG_CTRL,
-        .dbg_reg_pairs = (reg_pairs > 8U) ? 8U : reg_pairs,
-        .dbg_reg_dump = reg_dump,
-        .dbg_pause_ms = (pause_poll_ms > 20000U) ? 20000U : pause_poll_ms,
-        .dbg_bulk_drain = (bulk_drain > 65536U) ? 65536U : bulk_drain,
-        .dbg_stop_watch = stop_watch,
-    };
-    if (reg_pairs_data && cmd.dbg_reg_pairs > 0) {
-        memcpy(cmd.dbg_regs, reg_pairs_data, cmd.dbg_reg_pairs * 2U);
-    }
-    return (xQueueSend(s_cmd_queue, &cmd, 0) == pdTRUE) ? ESP_OK : ESP_ERR_TIMEOUT;
-}
-
-esp_err_t scanner_app_cmd_dbg_pre_scan(const uint8_t *reg_pairs_data, uint8_t reg_pairs)
-{
-    app_cmd_t cmd = {
-        .type = CMD_DBG_PRE_SCAN_REGS,
-        .dbg_reg_pairs = (reg_pairs > 8U) ? 8U : reg_pairs,
-    };
-    if (reg_pairs_data && cmd.dbg_reg_pairs > 0) {
-        memcpy(cmd.dbg_regs, reg_pairs_data, cmd.dbg_reg_pairs * 2U);
-    }
-    return (xQueueSend(s_cmd_queue, &cmd, 0) == pdTRUE) ? ESP_OK : ESP_ERR_TIMEOUT;
-}
-
 static bool on_scan_block(uint32_t block_idx, const uint8_t *pix_data, size_t pix_len,
                           const uint8_t *st_data, size_t st_len, void *user_ctx)
 {
@@ -417,42 +331,12 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
 
     ring_stream_finish(rc != ESP_OK || s_stop_requested);
     s_active_stream = false;
-    ESP_LOGI(TAG, "[DBG] after ring_stream_finish rc=%s blocks=%" PRIu32 " do_eject=%d",
-             esp_err_to_name(rc), blocks_read, (int)do_eject);
 
     if (rc == ESP_OK && do_eject) {
         set_state_detail(SCANNER_STATE_EJECTING, passthrough ? "Passthrough" : "Return");
         gl843_execute_eject_steps(prof, blocks_read, 0, passthrough);
     }
-
-    static const uint8_t dbg_regs[] = { 0x41, 0x01, 0x02, 0x03, 0x04, 0x0F, 0x5B, 0x6C, 0xA6 };
-    {
-        uint8_t pre[sizeof(dbg_regs)];
-        memset(pre, 0xEE, sizeof(pre));
-        for (size_t k = 0; k < sizeof(dbg_regs); k++) {
-            if (gl843_write_indirect(dbg_regs[k]) == ESP_OK &&
-                gl843_read_ext(GL843_EXTBANK_IDLE_POLL, NULL) == ESP_OK) {
-                gl843_read_indirect(&pre[k]);
-            }
-        }
-        ESP_LOGI(TAG, "[DBG] pre-stop  R41=%02X 01=%02X 02=%02X 03=%02X 04=%02X 0F=%02X 5B=%02X 6C=%02X A6=%02X",
-                 pre[0], pre[1], pre[2], pre[3], pre[4], pre[5], pre[6], pre[7], pre[8]);
-    }
     gl843_safe_stop();
-    {
-        uint8_t cur[sizeof(dbg_regs)];
-        memset(cur, 0xEE, sizeof(cur));
-        for (size_t k = 0; k < sizeof(dbg_regs); k++) {
-            if (gl843_write_indirect(dbg_regs[k]) == ESP_OK &&
-                gl843_read_ext(GL843_EXTBANK_IDLE_POLL, NULL) == ESP_OK) {
-                gl843_read_indirect(&cur[k]);
-            }
-        }
-        uint8_t dbg21 = 0xEE;
-        gl843_read_ext(GL843_EXTBANK_GPIOB, &dbg21);
-        ESP_LOGI(TAG, "[DBG] post-stop R41=%02X 01=%02X 02=%02X 03=%02X 04=%02X 0F=%02X 5B=%02X 6C=%02X A6=%02X B21=%02X",
-                 cur[0], cur[1], cur[2], cur[3], cur[4], cur[5], cur[6], cur[7], cur[8], dbg21);
-    }
 
     uploader_result_t up_res = { .err = ESP_OK };
     if (do_upload) {
@@ -744,8 +628,6 @@ static void supervisor_task(void *arg)
 
 void app_main(void)
 {
-    s_log_ring = heap_caps_calloc(1, LOG_RING_CAP, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    s_orig_vprintf = esp_log_set_vprintf(log_ring_vprintf);
     ESP_LOGI(TAG, "=== Plustek D600 ESP32-S3 Standalone Appliance ===");
     ESP_LOGI(TAG, "PSRAM size: %u bytes, free PSRAM: %u bytes",
              (unsigned)esp_psram_get_size(),
@@ -758,10 +640,13 @@ void app_main(void)
 
     size_t ring_cap = RING_CAP_BYTES;
     if (ring_stream_init(ring_cap) != ESP_OK) {
-        ring_cap = 4U * 1024U * 1024U;
-        ESP_ERROR_CHECK(ring_stream_init(ring_cap));
+        ring_cap = 6U * 1024U * 1024U;
+        if (ring_stream_init(ring_cap) != ESP_OK) {
+            ring_cap = 4U * 1024U * 1024U;
+            ESP_ERROR_CHECK(ring_stream_init(ring_cap));
+        }
     }
-    ESP_LOGI(TAG, "PSRAM ring buffer ready: %u MB (snapshot/log_ring removed)",
+    ESP_LOGI(TAG, "PSRAM ring buffer ready: %u MB",
              (unsigned)(ring_cap / (1024U * 1024U)));
 
     /* Check if BOOT button is held at boot/reset -> force AP + Config Web UI */
@@ -940,7 +825,6 @@ void app_main(void)
                                      cmd.do_eject, cmd.passthrough, cmd.do_upload, cmd.do_stream);
                     gl843_poll_status_reg(&r41);
                     prev_paper = ((r41 & GL843_REG41_PAPER_EMPTY) == 0);
-                    ESP_LOGI(TAG, "[DBG] post-job idle R41=0x%02X prev_paper=%d", r41, (int)prev_paper);
                     set_ready_state(prev_paper);
                 } else if (cmd.type == CMD_BITE) {
                     set_state_detail(SCANNER_STATE_BITING, "Feeding rollers");
@@ -961,73 +845,6 @@ void app_main(void)
                     set_ready_state(prev_paper);
                 } else if (cmd.type == CMD_STOP) {
                     gl843_safe_stop();
-                } else if (cmd.type == CMD_DBG_PRE_SCAN_REGS) {
-                    s_pre_scan_reg_pairs = cmd.dbg_reg_pairs;
-                    if (s_pre_scan_reg_pairs > 0) {
-                        memcpy(s_pre_scan_regs, cmd.dbg_regs, s_pre_scan_reg_pairs * 2U);
-                    }
-                    gl843_set_pre_scan_overrides(s_pre_scan_regs, s_pre_scan_reg_pairs);
-                    ESP_LOGI(TAG, "[DBG] pre-start overrides set: %u pairs",
-                             (unsigned)s_pre_scan_reg_pairs);
-                    for (uint8_t i = 0; i < s_pre_scan_reg_pairs; i++) {
-                        ESP_LOGI(TAG, "[DBG]   next scans (before 0x01=0xA3): reg 0x%02X = 0x%02X",
-                                 s_pre_scan_regs[i * 2U], s_pre_scan_regs[i * 2U + 1U]);
-                    }
-                } else if (cmd.type == CMD_DBG_CTRL) {
-                    if (cmd.dbg_reg_pairs > 0) {
-                        esp_err_t we = gl843_ctrl_out(GL843_BREQ_BLOCK, GL843_WVAL_WRITE_REG, 0,
-                                                      cmd.dbg_regs, (uint16_t)(cmd.dbg_reg_pairs * 2U));
-                        ESP_LOGI(TAG, "[DBG] write %u reg pairs -> %s",
-                                 (unsigned)cmd.dbg_reg_pairs, esp_err_to_name(we));
-                        for (uint8_t i = 0; i < cmd.dbg_reg_pairs; i++) {
-                            uint8_t reg = cmd.dbg_regs[i * 2U];
-                            uint8_t rv = 0xEE;
-                            if (gl843_write_indirect(reg) == ESP_OK &&
-                                gl843_read_ext(GL843_EXTBANK_IDLE_POLL, NULL) == ESP_OK) {
-                                gl843_read_indirect(&rv);
-                            }
-                            ESP_LOGI(TAG, "[DBG] reg 0x%02X: wrote 0x%02X readback 0x%02X",
-                                     reg, cmd.dbg_regs[i * 2U + 1U], rv);
-                        }
-                    }
-                    if (cmd.dbg_bulk_drain > 0) {
-                        uint8_t *db = heap_caps_malloc(cmd.dbg_bulk_drain, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-                        if (db) {
-                            size_t got = 0;
-                            esp_err_t be = gl843_bulk_in_exact(db, cmd.dbg_bulk_drain, 500, &got);
-                            ESP_LOGI(TAG, "[DBG] bulk_drain req=%" PRIu32 " got=%u err=%s",
-                                     cmd.dbg_bulk_drain, (unsigned)got, esp_err_to_name(be));
-                            free(db);
-                        }
-                    }
-                    if (cmd.dbg_reg_dump) {
-                        ESP_LOGI(TAG, "[DBG] === GL843 REG DUMP 0x00..0xAF ===");
-                        for (uint16_t base = 0; base < 0xB0; base += 16) {
-                            uint8_t row[16];
-                            memset(row, 0xEE, sizeof(row));
-                            for (uint16_t j = 0; j < 16; j++) {
-                                uint8_t reg = (uint8_t)(base + j);
-                                if (gl843_write_indirect(reg) == ESP_OK &&
-                                    gl843_read_ext(GL843_EXTBANK_IDLE_POLL, NULL) == ESP_OK) {
-                                    gl843_read_indirect(&row[j]);
-                                }
-                            }
-                            ESP_LOGI(TAG, "[DBG] %02X: %02X %02X %02X %02X %02X %02X %02X %02X  %02X %02X %02X %02X %02X %02X %02X %02X",
-                                     base, row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7],
-                                     row[8], row[9], row[10], row[11], row[12], row[13], row[14], row[15]);
-                        }
-                    }
-                    if (cmd.dbg_stop_watch) {
-                        gl843_stop_int_watch();
-                        ESP_LOGI(TAG, "[DBG] EP 0x83 watch stopped");
-                    }
-                    if (cmd.dbg_pause_ms > 0) {
-                        gl843_stop_int_watch();
-                        ESP_LOGI(TAG, "[DBG] pausing USB polling + EP83 for %" PRIu32 " ms...", cmd.dbg_pause_ms);
-                        vTaskDelay(pdMS_TO_TICKS(cmd.dbg_pause_ms));
-                        gl843_start_int_watch();
-                        ESP_LOGI(TAG, "[DBG] USB polling + EP83 resumed");
-                    }
                 }
             }
 

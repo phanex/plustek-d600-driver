@@ -495,45 +495,6 @@ esp_err_t gl843_safe_stop(void)
     return err;
 }
 
-static uint8_t s_pre_ovr_pairs[16] = {0};
-static size_t s_pre_ovr_count = 0;
-
-void gl843_set_pre_scan_overrides(const uint8_t *pairs, size_t npairs)
-{
-    if (!pairs || npairs == 0) {
-        s_pre_ovr_count = 0;
-        return;
-    }
-    if (npairs > 8) npairs = 8;
-    memcpy(s_pre_ovr_pairs, pairs, npairs * 2U);
-    s_pre_ovr_count = npairs;
-}
-
-esp_err_t gl843_write_reg_pairs(const uint8_t *pairs, size_t npairs)
-{
-    if (!gl843_is_connected()) return ESP_ERR_INVALID_STATE;
-    if (!pairs || npairs == 0 || npairs > 8) return ESP_ERR_INVALID_ARG;
-    esp_err_t err = gl843_ctrl_out(GL843_BREQ_BLOCK, GL843_WVAL_WRITE_REG, 0,
-                                   pairs, (uint16_t)(npairs * 2U));
-    if (err == ESP_OK) {
-        for (size_t i = 0; i < npairs; i++) {
-            ESP_LOGI(TAG, "[OVERRIDE] reg 0x%02X = 0x%02X", pairs[i * 2U], pairs[i * 2U + 1U]);
-        }
-    }
-    return err;
-}
-
-esp_err_t gl843_scan_reset(void)
-{
-    static const uint8_t reset_regs[] = { 0x0E, 0x01 }; /* SCANRESET */
-    esp_err_t err = gl843_write_reg_pairs(reset_regs, 1);
-    if (err == ESP_OK) {
-        ESP_LOGW(TAG, "[RESET] GL843 SCANRESET issued; re-arm sensors before next scan");
-        vTaskDelay(pdMS_TO_TICKS(50));
-    }
-    return err;
-}
-
 static esp_err_t execute_paper_bite(void)
 {
     ESP_LOGI(TAG, "Executing verified 1:1 paper bite...");
@@ -666,24 +627,8 @@ esp_err_t gl843_replay_pre_stream(gl843_scan_mode_t mode)
              prof->name, (unsigned)prof->step_count);
 
     uint8_t in_buf[16];
-    bool ovr_applied = false;
     for (size_t i = 0; i < prof->step_count; i++) {
         const gl843_seq_step_t *st = &prof->steps[i];
-        /* Inject pre-scan overrides right BEFORE SCAN_EN (0x01 = 0xA3/0xB3) and 0x0F = 0x01
-         * so the FIFO/pixel phase is never shifted by a post-start 0x0083 write. */
-        if (!ovr_applied && s_pre_ovr_count > 0 &&
-            st->op == GL843_SEQ_CTRL_OUT && st->bReq == GL843_BREQ_BLOCK &&
-            st->wVal == GL843_WVAL_WRITE_REG && st->arg2 == 2 &&
-            g_gl843_ctrl_pool[st->arg1] == 0x01 &&
-            (g_gl843_ctrl_pool[st->arg1 + 1] & 0x01) == 0x01) {
-            ESP_RETURN_ON_ERROR(gl843_write_reg_pairs(s_pre_ovr_pairs, s_pre_ovr_count),
-                                TAG, "pre-start override write failed");
-            ESP_RETURN_ON_ERROR(gl843_read_ext(GL843_EXTBANK_SCAN_POLL, NULL),
-                                TAG, "pre-start override ext poll failed");
-            ovr_applied = true;
-            ESP_LOGI(TAG, "Applied %u pre-start override pair(s) before step %u (0x01=0x%02X)",
-                     (unsigned)s_pre_ovr_count, (unsigned)i, g_gl843_ctrl_pool[st->arg1 + 1]);
-        }
         switch (st->op) {
             case GL843_SEQ_CTRL_OUT:
                 ESP_RETURN_ON_ERROR(

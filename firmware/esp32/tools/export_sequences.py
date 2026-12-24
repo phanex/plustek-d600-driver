@@ -153,6 +153,15 @@ def main():
             atype = action["type"]
             if atype == "ctrl_out":
                 raw = bytes.fromhex(action["data"])
+                # ESP32-S3 Full-Speed (12 Mbps) fix for Simplex 300 DPI Color (mode 0):
+                # Vendor HS BUFSEL=0x63 builds deep backtracking debt and triggers ~9-10s
+                # post-scan dirty retracts + lamp strobe. Match Duplex 600 Color (0x0F).
+                if idx == 0 and action["bReq"] == 4 and action["wVal"] == 0x0083 and len(raw) >= 2:
+                    patched = bytearray(raw)
+                    for p in range(0, len(patched) - 1, 2):
+                        if patched[p] == 0x20 and patched[p + 1] == 0x63:
+                            patched[p + 1] = 0x0F
+                    raw = bytes(patched)
                 if action["wVal"] == 0x0082 and len(raw) == 8:
                     pending_bulk_target = int.from_bytes(raw[4:8], "little")
                     pending_bulk_sent = 0

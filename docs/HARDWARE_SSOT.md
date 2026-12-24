@@ -203,9 +203,10 @@ This document's `[VERIFIED: …]` and `[VERIFIED LIVE: …]` badges trace to ana
       - `Reg 0x6C`: `0x90 -> 0x10` (clear bit 7 `0x80` = Front CIS lamp OFF)
       - `Reg 0xA6`: `0x08 -> 0x0A` (set bit 1 `0x02` = Rear CIS lamp/channel ON)
   - Standalone full-page verification (Phase 2 bench script, archive-only — see §0; `--max-blocks 400`): **400/400 blocks (11,904,000 B)** captured cleanly into `standalone_raw.bin` and decoded to `standalone_full_scan.png` (`1240×3200` RGB), matching `DocuAction` (`R/G/B ~ 223/231/221`).
+  - **ESP32-S3 Full-Speed (`12 Mbps`) `Simplex 300 DPI Color` `BUFSEL` Note (`[VERIFIED LIVE: 2026-12-24]`):** On ESP32-S3 Full-Speed USB, vendor High-Speed `Reg 0x20 (BUFSEL) = 0x63` causes ~9–10 s of post-scan dirty retracts + lamp strobe on long pages (`>= ~267` blocks), even when `post-stop Reg 0x41 = 0xCC`. Setting `Reg 0x20 = 0x0F` (matching Plustek's own `Duplex 600 DPI Color` value) in `firmware/esp32/main/gl843_sequences.c` / `tools/export_sequences.py` eliminates all post-scan twitching, dirty retracts, and lamp strobing while preserving 1:1 geometry (`1240×3792`, `post-stop R41=0xEC`). Note: `Reg 0x02 = 0x50` (`ACDCDIS=1`) causes rasping/stalling on paper, and changing `Reg 0x38..0x39` (`LPERIOD`) without a matching motor table distorts vertical aspect ratio.
 - **Image Orientation & Mirroring:**
-  - CIS scans right-to-left. `Scanapi.ini` specifies `"DoMirrorImage"="1,1"`.
-  - Acquired frame requires horizontal mirroring (`ImageOps.mirror`).
+  - Front CIS scans right-to-left (`Scanapi.ini` specifies `"DoMirrorImage"="1,1"`) and requires horizontal mirroring (`ImageOps.mirror`).
+  - Rear CIS is already optically upright and requires **no** horizontal mirror (consistent across `driver/d600_image.py` and `firmware/esp32/main/web_server.c`).
 
 ---
 
