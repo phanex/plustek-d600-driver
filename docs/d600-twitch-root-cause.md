@@ -114,6 +114,11 @@ curl -X POST http://<esp32>/api/dbg_ctrl -H 'Content-Type: application/json' \
 - `main.c`: `CMD_DBG_PRE_SCAN_REGS`, зберігання override-ів, застосування в `execute_scan_job()` після replay, лог кожного регістра.
 - `scanner_app.h`, `web_server.c`: поле `pre_scan_regs` у `POST /api/dbg_ctrl`, `[]` очищає.
 
+## Журнал результатів
+
+- 2026-12-24, Тест №0 SCANRESET (`0x0E=0x01` на +1.3 с після кінця порожнього Color 475, прошивка `2e961f4`): **не допоміг, стало гірше**. Смикання не обірвалося; readback `0x0E=0x02`. Reset скинув регістри живлення датчика паперу (`0x80`, `0x6B..0xA6`), R41 почав давати хибні `0x61/0x40` і запускати bite по колу. Antigravity відновив `0x80=0xFF, 0x6B=0x32, 0x6C=0x12, 0x6D=0x40, 0x6E=0xFF, 0x6F=0xC0, 0xA6=0x08, 0x01=0xA2, 0x02=0x00, 0x5B=0x00`, після чого paper_present=false. Висновок: sequencer живе не в control-регістрах, SCANRESET його не абортить; без негайного re-arm сенсорів повторювати не можна. Далі тільки pre-scan варіанти №1–№3.
+- 2026-12-24, збірка гілки `b20ed07` у CI пройшла (2 хв 14 с), OTA дав HTTP 404 / connection reset; маршрут у коді — `POST /api/ota` (`web_server.c:862`), патч маршрутів не чіпав.
+
 ## Джерела
 
 - GL843 datasheet, регістри 0x01/0x02/0x0E/0x20..0x27/0x35..0x39: https://www.alldatasheet.in/html-pdf/207014/GENESYS/GL843/6252/21/GL843.html
