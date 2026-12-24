@@ -383,12 +383,50 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
         set_state_detail(SCANNER_STATE_EJECTING, passthrough ? "Passthrough" : "Return");
         gl843_execute_eject_steps(prof, blocks_read, 0, passthrough);
     }
+
+    static const uint8_t dbg_regs[] = { 0x41, 0x01, 0x02, 0x03, 0x04, 0x0F, 0x5B, 0x6C, 0xA6 };
+    {
+        uint8_t pre[sizeof(dbg_regs)];
+        memset(pre, 0xEE, sizeof(pre));
+        for (size_t k = 0; k < sizeof(dbg_regs); k++) {
+            if (gl843_write_indirect(dbg_regs[k]) == ESP_OK &&
+                gl843_read_ext(GL843_EXTBANK_IDLE_POLL, NULL) == ESP_OK) {
+                gl843_read_indirect(&pre[k]);
+            }
+        }
+        ESP_LOGI(TAG, "[DBG] pre-stop  R41=%02X 01=%02X 02=%02X 03=%02X 04=%02X 0F=%02X 5B=%02X 6C=%02X A6=%02X",
+                 pre[0], pre[1], pre[2], pre[3], pre[4], pre[5], pre[6], pre[7], pre[8]);
+    }
     gl843_safe_stop();
     {
-        uint8_t dbg41 = 0xFF, dbg21 = 0xFF;
-        gl843_poll_status_reg(&dbg41);
-        gl843_read_ext(GL843_EXTBANK_GPIOB, &dbg21);
-        ESP_LOGI(TAG, "[DBG] post-safe_stop R41=0x%02X B21=0x%02X", dbg41, dbg21);
+        uint8_t cur[sizeof(dbg_regs)], prev[sizeof(dbg_regs)];
+        memset(prev, 0xFF, sizeof(prev));
+        int64_t t_end0 = esp_timer_get_time();
+        uint32_t max_ms = (!do_upload && !do_stream) ? 12000U : 0U;
+        for (uint32_t elapsed = 0; ; ) {
+            memset(cur, 0xEE, sizeof(cur));
+            for (size_t k = 0; k < sizeof(dbg_regs); k++) {
+                if (gl843_write_indirect(dbg_regs[k]) == ESP_OK &&
+                    gl843_read_ext(GL843_EXTBANK_IDLE_POLL, NULL) == ESP_OK) {
+                    gl843_read_indirect(&cur[k]);
+                }
+            }
+            bool changed = (memcmp(cur, prev, sizeof(cur)) != 0);
+            bool mark = (elapsed == 0 || (elapsed >= 1000 && elapsed < 1250) ||
+                         (elapsed >= 2000 && elapsed < 2250) || (elapsed >= 4000 && elapsed < 4250) ||
+                         (elapsed >= 6000 && elapsed < 6250) || (elapsed >= 8000 && elapsed < 8250) ||
+                         (elapsed >= 10000 && elapsed < 10250) || elapsed >= 12000);
+            if (changed || mark) {
+                uint8_t dbg21 = 0xEE;
+                gl843_read_ext(GL843_EXTBANK_GPIOB, &dbg21);
+                ESP_LOGI(TAG, "[DBG] +%05" PRIu32 "ms R41=%02X 01=%02X 02=%02X 03=%02X 04=%02X 0F=%02X 5B=%02X 6C=%02X A6=%02X B21=%02X",
+                         elapsed, cur[0], cur[1], cur[2], cur[3], cur[4], cur[5], cur[6], cur[7], cur[8], dbg21);
+                memcpy(prev, cur, sizeof(cur));
+            }
+            if (elapsed >= max_ms || s_stop_requested || !gl843_is_connected()) break;
+            vTaskDelay(pdMS_TO_TICKS(250));
+            elapsed = (uint32_t)((esp_timer_get_time() - t_end0) / 1000);
+        }
     }
 
     uploader_result_t up_res = { .err = ESP_OK };
