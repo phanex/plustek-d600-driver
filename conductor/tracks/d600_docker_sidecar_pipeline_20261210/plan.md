@@ -20,5 +20,6 @@
 - [ ] Task 3.2: Verify end-to-end flow with `firmware/esp32/tools/mock_receiver.py` / real ESP32-S3 scan payloads.
 
 ## Phase 4: `llm-pdf-ocr` Sandwich PDF CLI (`glm-ocr` via `llama-swap`)
-- [ ] Task 4.1: Build standalone `llm-pdf-ocr input.pdf output.pdf` CLI (with `ahnafnafee/local-llm-pdf-ocr` / Surya line-box alignment + `glm-ocr` OpenAI-compatible API, env + CLI flags, retry for `llama-swap` model switching).
+- [ ] Task 4.1: Build standalone `llm-pdf-ocr input.pdf output.pdf` CLI (OpenAI-compatible `glm-ocr` API, env + CLI flags, retry for `llama-swap` model switching).
+  - *Decision 2026-12-25:* Replace heavy **Surya** line-box detector with lightweight **Tesseract / `ocrmypdf` (`hOCR` / word+line bounding boxes)** — CPU-only, tens of MB, <1 s per A6 receipt — feeding coordinates into the invisible PDF text layer, with optional LLM (`glm-ocr`) correction / structured JSON extraction. (Browser `tesseract.js` is also viable only on client side if ever needed; not hosted on ESP32.)
 - [ ] Task 4.2: Integrate optional `D600_OCR_ENABLE=true|false` hook in the sidecar async worker before moving PDFs to `/consume`, and verify both CLI standalone mode and sidecar mode.

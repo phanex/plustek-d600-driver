@@ -23,4 +23,8 @@
 
 - [~] **Track: ESP32-S3 Phase 4 Hardening & Documentation Truth-Up**
   *Link: [./tracks/d600_esp32_phase4_hardening_20261205/index.md](./tracks/d600_esp32_phase4_hardening_20261205/index.md)*
-  *Status: `[~]` in progress. Documentation truth-up (Phase 4) delivered; CI baseline, host test harness and firmware fixes pending.*
+  *Status: `[~]` in progress. CI baseline green (`51668103819`, `f4f025e`; `51682677272`, `526701e`). Permanent `mode=0` `BUFSEL=0x0F` fix verified live.*
+
+- [~] **Track: ESP32-S3 Web UI Simplification & Reliable A6 Deskew/Crop**
+  *Link: [./tracks/d600_webui_deskew_ocr_20261225/index.md](./tracks/d600_webui_deskew_ocr_20261225/index.md)*
+  *Status: Agreed scope — ready to implement & test JS locally before 1 CI build. (OCR/sandwich PDF moved to `d600_docker_sidecar_pipeline_20261210`.)*
