@@ -634,18 +634,20 @@ static esp_err_t handle_scan_stream(httpd_req_t *req)
     }
 
     const gl843_mode_profile_t *prof = gl843_get_mode_profile(hw_mode);
-    char num[24];
+    char hdr_mode[12];
+    char hdr_blk[16];
+    char hdr_dpi[12];
     httpd_resp_set_type(req, "application/octet-stream");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     httpd_resp_set_hdr(req, "Access-Control-Expose-Headers", "X-D600-Mode-Id,X-D600-Mode-Name,X-D600-Dpi,X-D600-Block-Size");
-    snprintf(num, sizeof(num), "%d", (int)hw_mode);
-    httpd_resp_set_hdr(req, "X-D600-Mode-Id", num);
+    snprintf(hdr_mode, sizeof(hdr_mode), "%d", (int)hw_mode);
+    httpd_resp_set_hdr(req, "X-D600-Mode-Id", hdr_mode);
     if (prof) {
         httpd_resp_set_hdr(req, "X-D600-Mode-Name", prof->name);
-        snprintf(num, sizeof(num), "%u", (unsigned)(prof->pix_len + prof->st_len));
-        httpd_resp_set_hdr(req, "X-D600-Block-Size", num);
-        snprintf(num, sizeof(num), "%u", prof->is_600dpi ? 600U : 300U);
-        httpd_resp_set_hdr(req, "X-D600-Dpi", num);
+        snprintf(hdr_blk, sizeof(hdr_blk), "%u", (unsigned)(prof->pix_len + prof->st_len));
+        httpd_resp_set_hdr(req, "X-D600-Block-Size", hdr_blk);
+        snprintf(hdr_dpi, sizeof(hdr_dpi), "%u", prof->is_600dpi ? 600U : 300U);
+        httpd_resp_set_hdr(req, "X-D600-Dpi", hdr_dpi);
     }
 
     uint8_t *chunk = malloc(16384);
