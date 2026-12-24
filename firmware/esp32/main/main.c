@@ -35,6 +35,51 @@
 static const char *TAG = "d600_main";
 
 #define RING_CAP_BYTES      (6U * 1024U * 1024U)
+#define LOG_RING_CAP        32768U
+
+static char *s_log_ring = NULL;
+static size_t s_log_head = 0;
+static size_t s_log_len = 0;
+static portMUX_TYPE s_log_mux = portMUX_INITIALIZER_UNLOCKED;
+static vprintf_like_t s_orig_vprintf = NULL;
+
+static int log_ring_vprintf(const char *fmt, va_list ap)
+{
+    if (s_log_ring) {
+        char tmp[320];
+        va_list ap_copy;
+        va_copy(ap_copy, ap);
+        int n = vsnprintf(tmp, sizeof(tmp), fmt, ap_copy);
+        va_end(ap_copy);
+        if (n > 0) {
+            size_t len = (size_t)n;
+            if (len >= sizeof(tmp)) len = sizeof(tmp) - 1;
+            portENTER_CRITICAL(&s_log_mux);
+            for (size_t i = 0; i < len; i++) {
+                s_log_ring[s_log_head] = tmp[i];
+                s_log_head = (s_log_head + 1U) % LOG_RING_CAP;
+                if (s_log_len < LOG_RING_CAP) s_log_len++;
+            }
+            portEXIT_CRITICAL(&s_log_mux);
+        }
+    }
+    return s_orig_vprintf ? s_orig_vprintf(fmt, ap) : vprintf(fmt, ap);
+}
+
+size_t scanner_app_copy_logs(char *dst, size_t max_len)
+{
+    if (!dst || !s_log_ring || max_len == 0) return 0;
+    portENTER_CRITICAL(&s_log_mux);
+    size_t n = s_log_len;
+    if (n >= max_len) n = max_len - 1U;
+    size_t start = (s_log_head + LOG_RING_CAP - n) % LOG_RING_CAP;
+    for (size_t i = 0; i < n; i++) {
+        dst[i] = s_log_ring[(start + i) % LOG_RING_CAP];
+    }
+    dst[n] = '\0';
+    portEXIT_CRITICAL(&s_log_mux);
+    return n;
+}
 
 typedef enum {
     CMD_SCAN = 1,
@@ -331,12 +376,20 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
 
     ring_stream_finish(rc != ESP_OK || s_stop_requested);
     s_active_stream = false;
+    ESP_LOGI(TAG, "[DBG] after ring_stream_finish rc=%s blocks=%" PRIu32 " do_eject=%d",
+             esp_err_to_name(rc), blocks_read, (int)do_eject);
 
     if (rc == ESP_OK && do_eject) {
         set_state_detail(SCANNER_STATE_EJECTING, passthrough ? "Passthrough" : "Return");
         gl843_execute_eject_steps(prof, blocks_read, 0, passthrough);
     }
     gl843_safe_stop();
+    {
+        uint8_t dbg41 = 0xFF, dbg21 = 0xFF;
+        gl843_poll_status_reg(&dbg41);
+        gl843_read_ext(GL843_EXTBANK_GPIOB, &dbg21);
+        ESP_LOGI(TAG, "[DBG] post-safe_stop R41=0x%02X B21=0x%02X", dbg41, dbg21);
+    }
 
     uploader_result_t up_res = { .err = ESP_OK };
     if (do_upload) {
@@ -628,6 +681,8 @@ static void supervisor_task(void *arg)
 
 void app_main(void)
 {
+    s_log_ring = heap_caps_calloc(1, LOG_RING_CAP, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    s_orig_vprintf = esp_log_set_vprintf(log_ring_vprintf);
     ESP_LOGI(TAG, "=== Plustek D600 ESP32-S3 Standalone Appliance ===");
     ESP_LOGI(TAG, "PSRAM size: %u bytes, free PSRAM: %u bytes",
              (unsigned)esp_psram_get_size(),
@@ -822,6 +877,7 @@ void app_main(void)
                                      cmd.do_eject, cmd.passthrough, cmd.do_upload, cmd.do_stream);
                     gl843_poll_status_reg(&r41);
                     prev_paper = ((r41 & GL843_REG41_PAPER_EMPTY) == 0);
+                    ESP_LOGI(TAG, "[DBG] post-job idle R41=0x%02X prev_paper=%d", r41, (int)prev_paper);
                     set_ready_state(prev_paper);
                 } else if (cmd.type == CMD_BITE) {
                     set_state_detail(SCANNER_STATE_BITING, "Feeding rollers");

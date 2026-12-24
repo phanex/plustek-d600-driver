@@ -716,6 +716,18 @@ static esp_err_t handle_cmd_stop(httpd_req_t *req)
     return send_json_str(req, "{\"ok\":true}", 200);
 }
 
+static esp_err_t handle_get_logs(httpd_req_t *req)
+{
+    touch_http();
+    char *buf = malloc(32768);
+    if (!buf) return send_json_str(req, "{\"error\":\"oom\"}", 500);
+    size_t n = scanner_app_copy_logs(buf, 32768);
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    esp_err_t rc = httpd_resp_send(req, buf, (ssize_t)n);
+    free(buf);
+    return rc;
+}
+
 static void reboot_task(void *arg)
 {
     (void)arg;
@@ -800,6 +812,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/bite",            .method = HTTP_POST, .handler = handle_cmd_bite },
         { .uri = "/api/eject",           .method = HTTP_POST, .handler = handle_cmd_eject },
         { .uri = "/api/stop",            .method = HTTP_POST, .handler = handle_cmd_stop },
+        { .uri = "/api/logs",            .method = HTTP_GET,  .handler = handle_get_logs },
         { .uri = "/api/ota",             .method = HTTP_POST, .handler = handle_ota_post },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {

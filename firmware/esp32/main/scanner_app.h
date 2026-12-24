@@ -76,6 +76,7 @@ esp_err_t scanner_app_cmd_eject(uint32_t reverse_steps, bool passthrough);
 esp_err_t scanner_app_cmd_stop(void);
 
 const char *scanner_state_name(scanner_state_t st);
+size_t scanner_app_copy_logs(char *dst, size_t max_len);
 
 #ifdef __cplusplus
 }
