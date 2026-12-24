@@ -855,7 +855,7 @@ esp_err_t web_server_start(void)
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
-    cfg.max_uri_handlers = 14;
+    cfg.max_uri_handlers = 18;
     cfg.recv_wait_timeout = 15;
     cfg.send_wait_timeout = 15;
 
