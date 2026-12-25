@@ -40,6 +40,11 @@ esp_err_t uploader_wait_done(uint32_t timeout_ms, uploader_result_t *out_res);
 esp_err_t uploader_test_connection(int *out_http_status, char *out_msg, size_t msg_len);
 
 /**
+ * Returns true while an upload task is actively streaming to the server.
+ */
+bool uploader_is_busy(void);
+
+/**
  * Return cached server reachability (updated by uploads and periodic health probes).
  */
 bool uploader_is_server_ok(void);

@@ -228,6 +228,8 @@ esp_err_t wifi_mgr_init(void)
     }
 
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "esp_wifi_start");
+    /* Disable modem sleep so TLS scan uploads sustain full Wi-Fi throughput */
+    esp_wifi_set_ps(WIFI_PS_NONE);
     s_started = true;
     free(cfg);
 

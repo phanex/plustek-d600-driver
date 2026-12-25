@@ -20,7 +20,9 @@
 
 static const char *TAG = "uploader";
 
-#define UPLOAD_CHUNK_SZ 16384
+#define UPLOAD_CHUNK_SZ 32768
+#define UPLOAD_FRAME_HDR_MAX 16
+#define UPLOAD_FRAME_SZ (UPLOAD_FRAME_HDR_MAX + UPLOAD_CHUNK_SZ + 2)
 
 static SemaphoreHandle_t s_start_sem = NULL;
 static SemaphoreHandle_t s_done_sem = NULL;
@@ -73,7 +75,7 @@ static esp_http_client_handle_t ensure_client_locked(const char *url, const app_
     hcfg.method = HTTP_METHOD_GET;
     hcfg.timeout_ms = 15000;
     hcfg.buffer_size = 4096;
-    hcfg.buffer_size_tx = 16384; /* 4x larger TX buffer for fast TLS streaming */
+    hcfg.buffer_size_tx = 32768; /* Large TX buffer minimizes TLS record overhead */
     hcfg.keep_alive_enable = true;
     hcfg.keep_alive_idle = 15;
     hcfg.keep_alive_interval = 5;
@@ -128,16 +130,17 @@ static esp_err_t write_all(esp_http_client_handle_t client, const char *data, in
     return ESP_OK;
 }
 
-static esp_err_t write_http_chunk(esp_http_client_handle_t client, const uint8_t *data, size_t len)
+static esp_err_t write_http_chunk_framed(esp_http_client_handle_t client, uint8_t *frame, size_t len)
 {
-    char hdr[16];
+    /* Write header + payload + CRLF in one contiguous buffer -> 1 TLS record instead of 3 */
+    char hdr[UPLOAD_FRAME_HDR_MAX];
     int hlen = snprintf(hdr, sizeof(hdr), "%zX\r\n", len);
-    if (write_all(client, hdr, hlen) != ESP_OK) return ESP_FAIL;
-    if (len > 0) {
-        if (write_all(client, (const char *)data, (int)len) != ESP_OK) return ESP_FAIL;
-    }
-    if (write_all(client, "\r\n", 2) != ESP_OK) return ESP_FAIL;
-    return ESP_OK;
+    if (hlen <= 0 || hlen > UPLOAD_FRAME_HDR_MAX) return ESP_FAIL;
+    uint8_t *start = frame + (UPLOAD_FRAME_HDR_MAX - hlen);
+    memcpy(start, hdr, (size_t)hlen);
+    frame[UPLOAD_FRAME_HDR_MAX + len] = '\r';
+    frame[UPLOAD_FRAME_HDR_MAX + len + 1] = '\n';
+    return write_all(client, (const char *)start, hlen + (int)len + 2);
 }
 
 static void drain_response_locked(esp_http_client_handle_t client)
@@ -155,10 +158,11 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
     s_res.err = ESP_OK;
 
     app_config_t *cfg = calloc(1, sizeof(app_config_t));
-    uint8_t *chunk = malloc(UPLOAD_CHUNK_SZ);
-    if (!cfg || !chunk) {
+    uint8_t *frame = malloc(UPLOAD_FRAME_SZ);
+    uint8_t *chunk = frame ? (frame + UPLOAD_FRAME_HDR_MAX) : NULL;
+    if (!cfg || !frame) {
         free(cfg);
-        free(chunk);
+        free(frame);
         s_res.err = ESP_ERR_NO_MEM;
         snprintf(s_res.msg, sizeof(s_res.msg), "Upload OOM");
         s_uploading = false;
@@ -173,7 +177,7 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
         }
         snprintf(s_res.msg, sizeof(s_res.msg), "Saved locally (no server URL configured)");
         free(cfg);
-        free(chunk);
+        free(frame);
         s_uploading = false;
         return;
     }
@@ -228,7 +232,7 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
         ring_stream_abort();
         xSemaphoreGive(s_cli_mux);
         free(cfg);
-        free(chunk);
+        free(frame);
         s_uploading = false;
         return;
     }
@@ -243,13 +247,19 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
             break;
         }
         if (got == 0) {
+            if (s_res.bytes_sent == 0) {
+                /* Do not send an empty chunked POST if scan produced 0 bytes */
+                s_res.err = ESP_FAIL;
+                snprintf(s_res.msg, sizeof(s_res.msg), "Empty scan aborted");
+                break;
+            }
             if (write_all(client, "0\r\n\r\n", 5) != ESP_OK) {
                 s_res.err = ESP_FAIL;
                 snprintf(s_res.msg, sizeof(s_res.msg), "HTTP EOF chunk write failed");
             }
             break;
         }
-        if (write_http_chunk(client, chunk, got) != ESP_OK) {
+        if (write_http_chunk_framed(client, frame, got) != ESP_OK) {
             s_res.err = ESP_FAIL;
             snprintf(s_res.msg, sizeof(s_res.msg), "HTTP chunk write failed");
             ring_stream_abort();
@@ -285,7 +295,7 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
 
     xSemaphoreGive(s_cli_mux);
     free(cfg);
-    free(chunk);
+    free(frame);
     s_uploading = false;
 }
 
@@ -391,6 +401,11 @@ esp_err_t uploader_test_connection(int *out_http_status, char *out_msg, size_t m
 bool uploader_is_server_ok(void)
 {
     return s_server_ok;
+}
+
+bool uploader_is_busy(void)
+{
+    return s_uploading;
 }
 
 void uploader_probe_health(void)

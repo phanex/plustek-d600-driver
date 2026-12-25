@@ -298,6 +298,17 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
     const gl843_mode_profile_t *prof = gl843_get_mode_profile(mode);
     if (!prof) return;
 
+    /* Never reset ring_stream or start a new job while a previous upload is still draining */
+    if (uploader_is_busy()) {
+        ESP_LOGW(TAG, "Previous upload still active — waiting before starting new scan");
+        uploader_result_t prev_res = {0};
+        if (uploader_wait_done(180000, &prev_res) != ESP_OK && uploader_is_busy()) {
+            ESP_LOGE(TAG, "Previous upload stuck — refusing overlapping scan");
+            status_led_flash_result(false);
+            return;
+        }
+    }
+
     s_stop_requested = false;
     s_active_upload = do_upload;
     s_active_stream = do_stream;
@@ -341,7 +352,7 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
     uploader_result_t up_res = { .err = ESP_OK };
     if (do_upload) {
         set_state_detail(SCANNER_STATE_UPLOADING, "");
-        if (uploader_wait_done(30000, &up_res) == ESP_ERR_TIMEOUT) {
+        if (uploader_wait_done(180000, &up_res) == ESP_ERR_TIMEOUT) {
             up_res.err = ESP_ERR_TIMEOUT;
             snprintf(up_res.msg, sizeof(up_res.msg), "Uploader timeout");
         }
