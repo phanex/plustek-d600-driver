@@ -25,6 +25,7 @@ typedef struct {
 esp_err_t wifi_mgr_init(void);
 void wifi_mgr_reconnect(void);
 void wifi_mgr_force_ap(void);
+void wifi_mgr_exit_admin(void);
 void wifi_mgr_get_status(wifi_mgr_status_t *out);
 
 #ifdef __cplusplus

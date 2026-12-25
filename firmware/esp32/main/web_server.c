@@ -43,8 +43,8 @@ static const char COMMON_CSS[] =
 ".app{max-width:720px;margin:0 auto;display:grid;gap:8px;}"
 ".hdr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}"
 ".hdr h1{margin:0;font-size:1rem;font-weight:600;white-space:nowrap;}"
-".hdr-r{display:flex;gap:10px;align-items:center;margin-left:auto;}"
-".pill{color:var(--mut);white-space:nowrap;}"
+".hdr-r{display:flex;gap:8px;align-items:center;margin-left:auto;}"
+".pill{font-size:.8125rem;color:var(--mut);white-space:nowrap;}"
 ".pill::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#7d8285;margin-right:6px;}"
 ".pill.ready::before{background:var(--ok);}.pill.busy::before{background:var(--pri);}.pill.err::before{background:var(--err);}"
 ".card{background:var(--card);border:1px solid var(--bd);border-radius:4px;padding:10px;display:grid;gap:8px;}"
@@ -61,34 +61,51 @@ static const char COMMON_CSS[] =
 ".btn:hover{background:#44484a;}.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600;}"
 ".btn.pri:hover{background:var(--prih);}.btn.sec{background:#3a3d3f;}.btn.err{color:var(--err);border-color:#6e4542;background:transparent;}"
 ".btn.sm{padding:0 10px;}"
+".btn.icon{width:28px;height:28px;padding:0;}"
 ".btn:disabled{opacity:.45;cursor:not-allowed;}"
 ".grow{flex:1;}"
 "input,select{width:100%;height:36px;background:#2a2c2e;color:var(--tx);border:1px solid var(--bd);border-radius:4px;padding:0 9px;font:inherit;}"
 "input[type=file]{padding:6px 9px;}"
 ".chk{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;}.chk input{width:auto;height:auto;}"
-".sub{font-size:.8rem;color:var(--mut);}"
+".sub{font-size:.8125rem;color:var(--mut);}"
 ".note{font-size:.85rem;color:var(--ok);}.note:empty{display:none;}.note.bad{color:var(--err);}"
 ".pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;}"
 ".cwrap{padding:0;background:transparent;border:0;display:flex;justify-content:center;align-items:flex-start;overflow:auto;max-height:60vh;}"
 ".cwrap canvas{max-width:100%;height:auto;}"
-".actbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}"
-".actbar select{width:auto;margin-left:auto;}"
+".chead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}"
+".chead .cttl{display:flex;align-items:baseline;gap:6px;min-width:0;margin-right:auto;}"
+".chead .sub{cursor:help;border-bottom:1px dotted var(--bd);white-space:nowrap;}"
+".chead .btn,.chead select,.actbar .btn,.actbar select{height:30px;font-size:.8125rem;}"
+".chead .btn.sm,.actbar .btn.sm{padding:0 9px;}"
+".chead select{width:auto;padding:0 7px;}"
+".actbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}"
+".actbar select{width:auto;margin-left:auto;padding:0 7px;}"
 ".sec-h{font-size:.85rem;font-weight:600;border-bottom:1px solid var(--bd);padding-bottom:4px;margin:0;}"
 ".hint{font-size:.8rem;color:var(--mut);margin:0;}"
 ".danger{border-top:1px solid #6e4542;padding-top:8px;display:grid;gap:8px;}"
 "details{border-top:1px solid var(--bd);padding-top:8px;}summary{cursor:pointer;font-size:.84rem;color:var(--mut);font-weight:600;}"
-".diag{font-size:.78rem;color:var(--mut);font-family:ui-monospace,monospace;line-height:1.5;}";
+".diag{font-size:.78rem;color:var(--mut);font-family:ui-monospace,monospace;line-height:1.5;}"
+".leg{width:100%;border-collapse:collapse;font-size:.8rem;margin-top:6px;}"
+".leg td{padding:4px 6px 4px 0;border-bottom:1px solid #3c3f41;vertical-align:top;}"
+".leg tr:last-child td{border-bottom:0;}"
+".leg td:first-child{white-space:nowrap;width:1%;}"
+".dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle;}";
 
 static const char SCAN_HTML_HEAD[] =
 "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
 "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+"<link rel='icon' type='image/svg+xml' href='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect x=%226%22 y=%223%22 width=%2212%22 height=%225%22 rx=%221.5%22 fill=%22%239ad1e8%22/%3E%3Crect x=%223%22 y=%227%22 width=%2218%22 height=%229%22 rx=%222.5%22 fill=%22%232e86ab%22/%3E%3Ccircle cx=%2217.5%22 cy=%2210.5%22 r=%221%22 fill=%22%23e8e9ea%22/%3E%3Crect x=%226%22 y=%2213%22 width=%2212%22 height=%228%22 rx=%221.5%22 fill=%22%23e8e9ea%22/%3E%3Cpath d=%22M8.5 16h7M8.5 18.2h4.5%22 stroke=%22%232e86ab%22 stroke-width=%221.3%22 stroke-linecap=%22round%22/%3E%3C/svg%3E'>"
 "<title>Plustek D600 — Scan</title><style>";
 
 static const char SCAN_HTML_BODY[] =
 "</style></head><body><div class='app'>"
 "<div class='hdr'><h1>Plustek D600</h1><span class='sub' id='sub'>Connecting…</span>"
 "<div class='hdr-r'><span class='pill' id='pill'>…</span>"
-"<a class='btn sec sm' href='/config'>Settings</a></div></div>"
+"<a class='btn sec icon' href='/config' title='Settings' aria-label='Settings'>"
+"<svg viewBox='0 0 24 24' width='15' height='15' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>"
+"<circle cx='12' cy='12' r='3'/>"
+"<path d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.41 1.1H21a2 2 0 1 1 0 4h-.09c-.64.08-1.15.5-1.51 1.1z'/>"
+"</svg></a></div></div>"
 
 "<div class='card'>"
 "<div class='row3'>"
@@ -252,7 +269,7 @@ static const char SCAN_HTML_BODY[] =
 "rgba[j+3]=255;}"
 "const out=document.createElement('canvas');out.width=w;out.height=h;"
 "out.getContext('2d').putImageData(id,0,0);"
-"out._lvlInfo='bp='+bp+' wp='+wp;"
+"out._lvl={bp,wp};"
 "return out;}"
 
 "function renderPage(idx){"
@@ -284,7 +301,13 @@ static const char SCAN_HTML_BODY[] =
 "const ctx=cv.getContext('2d');ctx.save();ctx.translate(cv.width/2,cv.height/2);"
 "ctx.rotate(rot*Math.PI/180);ctx.drawImage(fin,-fin.width/2,-fin.height/2);ctx.restore();"
 "const info=document.getElementById('pi_'+idx);"
-"if(info)info.textContent=cv.width+'×'+cv.height+' px · rot '+rot+'°'+(desk?(' · skew '+desk.toFixed(2)+'°'):'')+(fin._lvlInfo?(' · '+fin._lvlInfo):'');}"
+"if(info){info.textContent=cv.width+'×'+cv.height+' px'+(rot?(' · '+rot+'°'):'');"
+"const dpi=p.dpi||300,mmW=(cv.width/dpi*25.4).toFixed(1),mmH=(cv.height/dpi*25.4).toFixed(1);"
+"const tips=['Dimensions: '+cv.width+' × '+cv.height+' px ('+mmW+' × '+mmH+' mm at '+dpi+' DPI)'];"
+"if(desk)tips.push('Deskew correction: '+desk.toFixed(2)+'°');"
+"if(fin._lvl)tips.push('Auto-levels: black point '+fin._lvl.bp+', white point '+fin._lvl.wp);"
+"if(rot)tips.push('Manual rotation: '+rot+'°');"
+"info.title=tips.join('\\n');}}"
 
 "function renderAll(){pages.forEach((_,i)=>renderPage(i));}"
 "function rotPage(i){pages[i].rot=(pages[i].rot+90)%360;renderPage(i);}"
@@ -307,8 +330,11 @@ static const char SCAN_HTML_BODY[] =
 "pages.forEach((p,i)=>{"
 "const c=document.createElement('div');c.className='card';"
 "const ttl=p.name==='front'?'Front':'Rear';"
-"c.innerHTML=`<div class='actions' style='justify-content:space-between'><strong>${ttl}</strong><span class='sub' id='pi_${i}'></span></div>`"
-"+actionBarHTML(i)"
+"c.innerHTML=`<div class='chead'><div class='cttl'><strong>${ttl}</strong><span class='sub' id='pi_${i}'></span></div>`"
+"+`<button class='btn sec sm' title='Rotate 90°' onclick='rotPage(${i})'>&#8635; 90°</button>`"
+"+`<select data-fmt='${i}' onchange='setFmt(${i},this.value)'>`"
+"+`<option value='image/jpeg'>JPEG (92%)</option><option value='image/png'>PNG</option></select>`"
+"+`<button class='btn pri sm' onclick='savePage(${i})'>Save</button></div>`"
 "+`<div class='cwrap'><canvas id='cv_${i}'></canvas></div>`"
 "+actionBarHTML(i);"
 "box.appendChild(c);p.cv=document.getElementById('cv_'+i);renderPage(i);});}"
@@ -343,9 +369,10 @@ static const char SCAN_HTML_BODY[] =
 
 "async function refresh(){try{const s=await(await fetch('/api/status')).json();"
 "const p=document.getElementById('pill'),busy=['SCANNING','UPLOADING','BITING','EJECTING'].includes(s.state);"
-"const lbl={DISCONNECTED:'No scanner',IDLE_EMPTY:'Insert paper',BITING:'Loading…',PAPER_CLAMPED:'Ready',SCANNING:'Scanning…',UPLOADING:'Uploading…',EJECTING:'Ejecting…',ERROR:'Error'}[s.state]||s.state;"
+"const lbl={DISCONNECTED:'No scanner',IDLE_EMPTY:'Insert paper',BITING:'Loading…',PAPER_CLAMPED:'Paper loaded',SCANNING:'Scanning…',UPLOADING:'Uploading…',EJECTING:'Ejecting…',ERROR:'Error'}[s.state]||s.state;"
 "p.textContent=lbl;p.className='pill '+(s.state==='PAPER_CLAMPED'?'ready':(busy?'busy':(s.state==='ERROR'?'err':'')));"
-"document.getElementById('sub').textContent=(s.sta_connected?s.sta_ip:('AP '+s.ap_ip))+' · '+(s.app_version||'');"
+"const host=(s.hostname||'d600-scanner')+'.local';"
+"document.getElementById('sub').textContent=s.sta_connected?(host+' · '+s.sta_ip):('AP '+s.ap_ip);"
 "}catch(e){}}"
 "setInterval(refresh,2000);refresh();"
 "</script></body></html>";
@@ -353,6 +380,7 @@ static const char SCAN_HTML_BODY[] =
 static const char CONFIG_HTML_HEAD[] =
 "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
 "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+"<link rel='icon' type='image/svg+xml' href='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect x=%226%22 y=%223%22 width=%2212%22 height=%225%22 rx=%221.5%22 fill=%22%239ad1e8%22/%3E%3Crect x=%223%22 y=%227%22 width=%2218%22 height=%229%22 rx=%222.5%22 fill=%22%232e86ab%22/%3E%3Ccircle cx=%2217.5%22 cy=%2210.5%22 r=%221%22 fill=%22%23e8e9ea%22/%3E%3Crect x=%226%22 y=%2213%22 width=%2212%22 height=%228%22 rx=%221.5%22 fill=%22%23e8e9ea%22/%3E%3Cpath d=%22M8.5 16h7M8.5 18.2h4.5%22 stroke=%22%232e86ab%22 stroke-width=%221.3%22 stroke-linecap=%22round%22/%3E%3C/svg%3E'>"
 "<title>Plustek D600 — Config</title><style>";
 
 static const char CONFIG_HTML_BODY[] =
@@ -373,8 +401,6 @@ static const char CONFIG_HTML_BODY[] =
 "<label class='chk'><input type='checkbox' id='auto_upload'> Upload automatically after a button scan</label>"
 "<label class='chk'><input type='checkbox' id='auto_eject'> Eject paper after scanning</label>"
 "</div>"
-"<label class='chk'><input type='checkbox' id='tls_skip_verify'> Skip TLS certificate verification</label>"
-"<p class='hint'>Unsafe: the scanner will accept any server certificate. Use only on a trusted network.</p>"
 "</div>"
 "<div class='card'><h2 class='sec-h'>Button</h2>"
 "<div class='row3'>"
@@ -392,10 +418,30 @@ static const char CONFIG_HTML_BODY[] =
 "<div class='row3'><div><label class='lbl'>Triple press</label><select id='b3_act'><option value='eject'>Eject</option><option value='scan'>Scan</option><option value='wifi_ap'>Setup AP</option><option value='none'>Off</option></select></div>"
 "<div><label class='lbl'>Side / resolution</label><select id='b3_sd'><option value='front|300'>Front 300</option><option value='front|600'>Front 600</option><option value='duplex|300'>Duplex 300</option><option value='duplex|600'>Duplex 600</option></select></div>"
 "<div><label class='lbl'>Color</label><select id='b3_c'><option value='color'>Color</option><option value='gray'>Gray</option><option value='bw'>B&amp;W</option></select></div></div>"
-"</div></details></div>"
+"</div></details>"
+"<details><summary>LED &amp; button guide</summary>"
+"<table class='leg'>"
+"<tr><td><span class='dot' style='background:#9a9a9a'></span>Dim white</td><td>Idle, no paper inserted</td></tr>"
+"<tr><td><span class='dot' style='background:#22dc30'></span>Green solid</td><td>Paper loaded, ready to scan</td></tr>"
+"<tr><td><span class='dot' style='background:#146eff'></span>Blue blink</td><td>Scanning or ejecting paper</td></tr>"
+"<tr><td><span class='dot' style='background:#b428ff'></span>Violet blink</td><td>Uploading scan to server</td></tr>"
+"<tr><td><span class='dot' style='background:#ffa000'></span>Amber 2&times; blink</td><td>Server unreachable (web scan still works)</td></tr>"
+"<tr><td><span class='dot' style='background:#ff2e2e'></span>Red 2&times; blink</td><td>Error: no USB scanner, Wi-Fi lost, or scan failed</td></tr>"
+"<tr><td><span class='dot' style='background:#a626ff'></span>Purple pulse</td><td>Settings / Setup AP active</td></tr>"
+"<tr><td><span class='dot' style='background:#ff8c14'></span>Slow amber beacon</td><td>Idle reminder &mdash; turn scanner off</td></tr>"
+"<tr><td><span class='dot' style='background:#fff'></span>White flash / 1&ndash;3&times;</td><td>Scanner button press registered (short amber flash if no paper)</td></tr>"
+"</table>"
+"<table class='leg' style='margin-top:8px'>"
+"<tr><td><strong>Scanner button</strong></td><td>1&times; / 2&times; / 3&times; runs the actions above when paper is loaded</td></tr>"
+"<tr><td><strong>BOOT short (paper)</strong></td><td>Triggers the double-press action</td></tr>"
+"<tr><td><strong>BOOT short (empty)</strong></td><td>Opens or closes settings UI (no AP if Wi-Fi is connected)</td></tr>"
+"<tr><td><strong>BOOT hold 3 s</strong></td><td>Fast purple blink &mdash; opens settings UI + Setup AP</td></tr>"
+"<tr><td><strong>BOOT hold 10 s</strong></td><td>Rapid red blink &mdash; factory reset and reboot</td></tr>"
+"<tr><td><strong>RESET</strong></td><td>Hardware reboot (hold BOOT at power-on for USB download mode)</td></tr>"
+"</table></details></div>"
 "<div class='card'><h2 class='sec-h'>Advanced</h2>"
 "<label class='chk'><input type='checkbox' id='outbound_only'> Disable web interface after startup</label>"
-"<p class='hint'>When enabled, settings open only if you hold the BOOT button while powering on.</p>"
+"<p class='hint'>When enabled, press BOOT (empty) at runtime to open settings, or hold BOOT 3 s for Setup AP. Holding BOOT while powering on enters ROM download mode.</p>"
 "<div class='actions'>"
 "<button class='btn pri grow' onclick='saveCfg()'>Save settings</button>"
 "<button class='btn sec' onclick='testConn()'>Test server connection</button>"
@@ -418,18 +464,19 @@ static const char CONFIG_HTML_BODY[] =
 "['wifi_ssid','hostname','upload_url','auth_header'].forEach(k=>document.getElementById(k).value=c[k]||'');"
 "document.getElementById('wps').textContent=c.wifi_pass_set?'· saved':'';"
 "document.getElementById('ats').textContent=c.auth_token_set?'· saved':'';"
-"['auto_upload','auto_eject','tls_skip_verify','outbound_only'].forEach(k=>document.getElementById(k).checked=!!c[k]);"
+"['auto_upload','auto_eject','outbound_only'].forEach(k=>document.getElementById(k).checked=!!c[k]);"
 "document.getElementById('btn_window_ms').value=c.btn_window_ms||500;"
 "document.getElementById('idle_remind_min').value=c.idle_remind_min??15;"
 "document.getElementById('admin_timeout_min').value=c.admin_timeout_min||10;"
 "sr('b1',c.btn_single);sr('b2',c.btn_double);sr('b3',c.btn_triple);"
 "const s=await(await fetch('/api/status')).json();"
-"document.getElementById('diag').textContent='FW '+s.app_version+' ('+s.running_part+') · PSRAM free '+Math.round(s.psram_free/1024)+' KB · Heap '+Math.round(s.heap_free/1024)+' KB · IP '+(s.sta_connected?s.sta_ip:s.ap_ip);}"
+"const host=(s.hostname||'d600-scanner')+'.local';"
+"document.getElementById('diag').textContent='FW '+s.app_version+' ('+s.running_part+') · PSRAM free '+Math.round(s.psram_free/1024)+' KB · Heap '+Math.round(s.heap_free/1024)+' KB · '+(s.sta_connected?(host+' · '+s.sta_ip):('AP '+s.ap_ip));}"
 "async function saveCfg(){const b={wifi_ssid:document.getElementById('wifi_ssid').value,wifi_pass:document.getElementById('wifi_pass').value,"
 "hostname:document.getElementById('hostname').value,upload_url:document.getElementById('upload_url').value,"
 "auth_header:document.getElementById('auth_header').value,auth_token:document.getElementById('auth_token').value,"
 "auto_upload:document.getElementById('auto_upload').checked,auto_eject:document.getElementById('auto_eject').checked,"
-"tls_skip_verify:document.getElementById('tls_skip_verify').checked,outbound_only:document.getElementById('outbound_only').checked,"
+"outbound_only:document.getElementById('outbound_only').checked,"
 "btn_window_ms:+document.getElementById('btn_window_ms').value,idle_remind_min:+document.getElementById('idle_remind_min').value,"
 "admin_timeout_min:+document.getElementById('admin_timeout_min').value,default_passthrough:true,"
 "btn_single:gr('b1'),btn_double:gr('b2'),btn_triple:gr('b3')};"
@@ -536,6 +583,16 @@ static esp_err_t handle_get_status(httpd_req_t *req)
     cJSON_AddStringToObject(root, "ssid", wst.ssid);
     cJSON_AddStringToObject(root, "sta_ip", wst.sta_ip);
     cJSON_AddStringToObject(root, "ap_ip", wst.ap_ip);
+    {
+        app_config_t *cfg = calloc(1, sizeof(app_config_t));
+        if (cfg) {
+            app_config_get(cfg);
+            cJSON_AddStringToObject(root, "hostname", cfg->hostname[0] ? cfg->hostname : "d600-scanner");
+            free(cfg);
+        } else {
+            cJSON_AddStringToObject(root, "hostname", "d600-scanner");
+        }
+    }
 
     cJSON_AddNumberToObject(root, "psram_free", (double)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     cJSON_AddNumberToObject(root, "heap_free", (double)esp_get_free_heap_size());

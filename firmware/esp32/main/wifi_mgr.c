@@ -15,6 +15,7 @@
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "mdns.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -28,6 +29,24 @@ static SemaphoreHandle_t s_mux = NULL;
 static wifi_mgr_status_t s_st = {0};
 static int64_t s_sta_disconnected_since_us = 0;
 static bool s_started = false;
+static bool s_mdns_started = false;
+
+static void start_or_update_mdns(const char *hostname)
+{
+    const char *hn = (hostname && hostname[0]) ? hostname : "d600-scanner";
+    if (!s_mdns_started) {
+        if (mdns_init() != ESP_OK) {
+            ESP_LOGW(TAG, "mdns_init failed");
+            return;
+        }
+        s_mdns_started = true;
+        mdns_instance_name_set("Plustek D600 Scanner");
+        mdns_service_add("Plustek D600", "_http", "_tcp", 80, NULL, 0);
+    }
+    if (mdns_hostname_set(hn) == ESP_OK) {
+        ESP_LOGI(TAG, "mDNS ready: http://%s.local/", hn);
+    }
+}
 
 static void enable_ap_if_needed(const app_config_t *cfg)
 {
@@ -118,6 +137,16 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         snprintf(s_st.sta_ip, sizeof(s_st.sta_ip), IPSTR, IP2STR(&ev->ip_info.ip));
         xSemaphoreGive(s_mux);
         ESP_LOGI(TAG, "Wi-Fi STA GOT IP: http://%s/", s_st.sta_ip);
+        {
+            app_config_t *cfg = calloc(1, sizeof(app_config_t));
+            if (cfg) {
+                app_config_get(cfg);
+                start_or_update_mdns(cfg->hostname);
+                free(cfg);
+            } else {
+                start_or_update_mdns("d600-scanner");
+            }
+        }
         disable_ap();
     }
 }
@@ -177,6 +206,9 @@ esp_err_t wifi_mgr_init(void)
     if (cfg->hostname[0] && s_sta_netif) {
         esp_netif_set_hostname(s_sta_netif, cfg->hostname);
     }
+    if (s_mdns_started) {
+        start_or_update_mdns(cfg->hostname);
+    }
 
     wifi_config_t sta_cfg = {0};
     if (cfg->wifi_ssid[0] != '\0') {
@@ -212,6 +244,9 @@ void wifi_mgr_reconnect(void)
 
     if (cfg->hostname[0] && s_sta_netif) {
         esp_netif_set_hostname(s_sta_netif, cfg->hostname);
+    }
+    if (s_mdns_started) {
+        start_or_update_mdns(cfg->hostname);
     }
 
     esp_wifi_disconnect();
@@ -249,6 +284,17 @@ void wifi_mgr_force_ap(void)
     app_config_get(cfg);
     enable_ap_if_needed(cfg);
     free(cfg);
+}
+
+void wifi_mgr_exit_admin(void)
+{
+    if (!s_started) return;
+    xSemaphoreTake(s_mux, portMAX_DELAY);
+    bool sta_ok = s_st.sta_connected;
+    xSemaphoreGive(s_mux);
+    if (sta_ok) {
+        disable_ap();
+    }
 }
 
 void wifi_mgr_get_status(wifi_mgr_status_t *out)

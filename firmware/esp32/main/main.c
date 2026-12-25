@@ -66,6 +66,7 @@ static volatile bool s_active_stream = false;
 static volatile int64_t s_last_activity_us = 0;
 static volatile bool s_admin_ondemand = false;
 static volatile bool s_probe_now = false;
+static volatile bool s_boot_double_req = false;
 
 static void touch_activity(void)
 {
@@ -459,16 +460,19 @@ static void handle_button_gesture(btn_gesture_t gest, bool paper_clamped, bool *
              gname, app_config_btn_action_str(rule->action), cfg->btn_dry_run, rule->passthrough, paper_clamped);
 
     if (cfg->btn_dry_run) {
+        status_led_blink_clicks((uint8_t)gest);
         free(cfg);
         return;
     }
 
     if (rule->action == BTN_ACT_WIFI_AP) {
+        status_led_blink_clicks((uint8_t)gest);
         web_server_start();
         s_admin_ondemand = true;
         wifi_mgr_force_ap();
     } else if (rule->action == BTN_ACT_EJECT) {
         if (paper_clamped) {
+            status_led_blink_clicks((uint8_t)gest);
             set_state_detail(SCANNER_STATE_EJECTING, rule->passthrough ? "Passthrough" : "Return");
             gl843_scan_mode_t emode = app_config_resolve_hw_mode(
                 rule->side, rule->dpi, rule->color);
@@ -479,9 +483,11 @@ static void handle_button_gesture(btn_gesture_t gest, bool paper_clamped, bool *
             *prev_paper = false;
         } else {
             ESP_LOGW(TAG, "Button Eject ignored (no paper clamped)");
+            status_led_flash_warn();
         }
     } else if (rule->action == BTN_ACT_SCAN) {
         if (paper_clamped) {
+            status_led_blink_clicks((uint8_t)gest);
             gl843_scan_mode_t bmode = app_config_resolve_hw_mode(
                 rule->side, rule->dpi, rule->color);
             execute_scan_job(bmode, rule->side, rule->color,
@@ -492,6 +498,7 @@ static void handle_button_gesture(btn_gesture_t gest, bool paper_clamped, bool *
             set_ready_state(*prev_paper);
         } else {
             ESP_LOGW(TAG, "Button Scan ignored (insert paper first)");
+            status_led_flash_warn();
         }
     }
     touch_activity();
@@ -522,18 +529,25 @@ static void supervisor_task(void *arg)
         int64_t now_us = esp_timer_get_time();
 
         /* 1. BOOT / Setup button (active-low) */
+        bool boot_hold_ap = false;
+        bool boot_hold_reset = false;
         if (boot_gpio >= 0) {
             bool pressed = (gpio_get_level(boot_gpio) == 0);
             if (pressed && !btn_down) {
                 btn_down = true;
                 btn_down_us = now_us;
             } else if (pressed && btn_down) {
-                if ((now_us - btn_down_us) >= 10000000LL) {
+                int64_t held_ms = (now_us - btn_down_us) / 1000LL;
+                if (held_ms >= 10000) {
+                    boot_hold_reset = true;
+                    status_led_set_pattern(LED_PAT_BOOT_HOLD_RESET);
                     ESP_LOGW(TAG, "BOOT held 10s -> Factory Reset!");
                     app_config_reset();
                     status_led_flash_result(false);
                     vTaskDelay(pdMS_TO_TICKS(1000));
                     esp_restart();
+                } else if (held_ms >= 3000) {
+                    boot_hold_ap = true;
                 }
             } else if (!pressed && btn_down) {
                 int64_t held_ms = (now_us - btn_down_us) / 1000LL;
@@ -545,14 +559,25 @@ static void supervisor_task(void *arg)
                     wifi_mgr_force_ap();
                     s_admin_ondemand = true;
                 } else if (held_ms >= 50) {
-                    if (web_server_is_running() && cfg && cfg->outbound_only && s_admin_ondemand) {
+                    xSemaphoreTake(s_st_mux, portMAX_DELAY);
+                    scanner_state_t bst = s_st.state;
+                    xSemaphoreGive(s_st_mux);
+                    if (bst == SCANNER_STATE_PAPER_CLAMPED) {
+                        ESP_LOGI(TAG, "BOOT short press with paper -> trigger btn_double");
+                        s_boot_double_req = true;
+                    } else if (web_server_is_running() && s_admin_ondemand) {
                         ESP_LOGI(TAG, "BOOT short press -> Stopping on-demand Admin Web UI");
                         web_server_stop();
+                        wifi_mgr_exit_admin();
                         s_admin_ondemand = false;
                     } else {
-                        ESP_LOGI(TAG, "BOOT short press -> Starting Admin Web UI + SoftAP");
+                        wifi_mgr_status_t bwst = {0};
+                        wifi_mgr_get_status(&bwst);
+                        ESP_LOGI(TAG, "BOOT short press -> Starting Admin Web UI (sta=%d)", bwst.sta_connected);
                         web_server_start();
-                        wifi_mgr_force_ap();
+                        if (!bwst.sta_connected) {
+                            wifi_mgr_force_ap();
+                        }
                         s_admin_ondemand = true;
                     }
                 }
@@ -609,12 +634,20 @@ static void supervisor_task(void *arg)
         xSemaphoreGive(s_st_mux);
 
         led_pattern_t pat = LED_PAT_IDLE;
-        if (busy) {
-            pat = LED_PAT_BUSY;
+        if (boot_hold_reset) {
+            pat = LED_PAT_BOOT_HOLD_RESET;
+        } else if (boot_hold_ap) {
+            pat = LED_PAT_BOOT_HOLD_AP;
+        } else if (st == SCANNER_STATE_UPLOADING) {
+            pat = LED_PAT_UPLOADING;
+        } else if (busy) {
+            pat = LED_PAT_SCANNING;
         } else if (wst.ap_active || (cfg && cfg->outbound_only && s_admin_ondemand)) {
             pat = LED_PAT_ADMIN_AP;
-        } else if (!usb_ok || !wst.sta_connected || !srv_ok || st == SCANNER_STATE_ERROR || last_err_bad) {
+        } else if (!usb_ok || !wst.sta_connected || st == SCANNER_STATE_ERROR || last_err_bad) {
             pat = LED_PAT_ERROR;
+        } else if (!srv_ok) {
+            pat = LED_PAT_SERVER_WARN;
         } else if (st == SCANNER_STATE_PAPER_CLAMPED) {
             pat = LED_PAT_READY;
         } else if (idle_reminded) {
@@ -622,7 +655,7 @@ static void supervisor_task(void *arg)
         }
         status_led_set_pattern(pat);
 
-        vTaskDelay(pdMS_TO_TICKS(250));
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
 }
 
@@ -790,16 +823,26 @@ void app_main(void)
             }
             prev_paper = paper;
 
-            /* Multi-click detector: 1x / 2x / 3x from EP 0x83 or Bank 0x21 rising edge */
+            /* BOOT short press while paper clamped -> run btn_double reliably */
+            if (s_boot_double_req) {
+                s_boot_double_req = false;
+                if (cur_st == SCANNER_STATE_PAPER_CLAMPED) {
+                    handle_button_gesture(GESTURE_DOUBLE, true, &prev_paper);
+                    continue;
+                }
+            }
+
+            /* Multi-click detector: 1x / 2x / 3x with 220 ms debounce to avoid Bank21+EP83 double counts */
             bool press_edge = (btn && !prev_btn) || (!btn && ep83_btn);
             prev_btn = btn;
             if (cur_st == SCANNER_STATE_PAPER_CLAMPED || cur_st == SCANNER_STATE_IDLE_EMPTY) {
                 int64_t now_us = esp_timer_get_time();
                 int64_t win_us = (int64_t)app_config_get_btn_window_ms() * 1000LL;
                 btn_gesture_t fired = GESTURE_NONE;
-                if (press_edge && (now_us - last_click_us) >= 70000LL) {
+                if (press_edge && (now_us - last_click_us) >= 220000LL) {
                     last_click_us = now_us;
                     click_count++;
+                    status_led_pulse_white();
                     if (click_count >= 3) {
                         fired = GESTURE_TRIPLE;
                         click_count = 0;
