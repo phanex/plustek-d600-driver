@@ -31,11 +31,23 @@ static uploader_result_t s_res = {0};
 static volatile bool s_server_ok = false;
 static volatile bool s_uploading = false;
 
-static void configure_http_client(esp_http_client_config_t *hcfg, const app_config_t *cfg,
-                                  esp_http_client_method_t method)
+static void build_upload_url(char *dst, size_t dst_sz, const char *raw)
+{
+    const char *scheme = strstr(raw, "://");
+    const char *path = scheme ? strchr(scheme + 3, '/') : NULL;
+    if (!path || path[1] == '\0') {
+        size_t base_len = path ? (size_t)(path - raw) : strlen(raw);
+        snprintf(dst, dst_sz, "%.*s/upload", (int)base_len, raw);
+    } else {
+        snprintf(dst, dst_sz, "%s", raw);
+    }
+}
+
+static void configure_http_client(esp_http_client_config_t *hcfg, const char *url,
+                                  const app_config_t *cfg, esp_http_client_method_t method)
 {
     memset(hcfg, 0, sizeof(*hcfg));
-    hcfg->url = cfg->upload_url;
+    hcfg->url = url;
     hcfg->method = method;
     hcfg->timeout_ms = 15000;
     hcfg->buffer_size = 4096;
@@ -45,7 +57,7 @@ static void configure_http_client(esp_http_client_config_t *hcfg, const app_conf
     hcfg->keep_alive_interval = 5;
     hcfg->keep_alive_count = 3;
 
-    if (strncmp(cfg->upload_url, "https://", 8) == 0) {
+    if (strncmp(url, "https://", 8) == 0) {
         if (cfg->tls_skip_verify) {
             hcfg->skip_cert_common_name_check = true;
         } else {
@@ -106,8 +118,10 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
     }
 
     const gl843_mode_profile_t *prof = gl843_get_mode_profile(mode);
+    char url_buf[288];
+    build_upload_url(url_buf, sizeof(url_buf), cfg->upload_url);
     esp_http_client_config_t hcfg;
-    configure_http_client(&hcfg, cfg, HTTP_METHOD_POST);
+    configure_http_client(&hcfg, url_buf, cfg, HTTP_METHOD_POST);
 
     esp_http_client_handle_t client = esp_http_client_init(&hcfg);
     if (!client) {
@@ -138,7 +152,7 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
     }
 
     ESP_LOGI(TAG, "Opening chunked upload to %s (side=%s, color=%s)...",
-             cfg->upload_url, app_config_side_str(side), app_config_color_str(color));
+             url_buf, app_config_side_str(side), app_config_color_str(color));
     esp_err_t err = esp_http_client_open(client, -1);
     if (err != ESP_OK) {
         s_server_ok = false;
@@ -258,8 +272,10 @@ esp_err_t uploader_test_connection(int *out_http_status, char *out_msg, size_t m
         return ESP_ERR_INVALID_ARG;
     }
 
+    char url_buf[288];
+    build_upload_url(url_buf, sizeof(url_buf), cfg->upload_url);
     esp_http_client_config_t hcfg;
-    configure_http_client(&hcfg, cfg, HTTP_METHOD_GET);
+    configure_http_client(&hcfg, url_buf, cfg, HTTP_METHOD_GET);
     hcfg.timeout_ms = 8000;
 
     esp_http_client_handle_t client = esp_http_client_init(&hcfg);
@@ -277,8 +293,9 @@ esp_err_t uploader_test_connection(int *out_http_status, char *out_msg, size_t m
     if (out_http_status) *out_http_status = code;
 
     if (err == ESP_OK) {
-        s_server_ok = (code > 0 && code < 500);
-        if (out_msg) snprintf(out_msg, msg_len, "Connected (HTTP %d)", code);
+        bool ok = (code >= 200 && code < 400);
+        s_server_ok = ok;
+        if (out_msg) snprintf(out_msg, msg_len, ok ? "Connected (HTTP %d)" : "Rejected (HTTP %d)", code);
     } else {
         s_server_ok = false;
         if (out_msg) snprintf(out_msg, msg_len, "Failed: %s", esp_err_to_name(err));

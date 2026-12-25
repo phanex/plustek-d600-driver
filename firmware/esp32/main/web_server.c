@@ -89,7 +89,9 @@ static const char COMMON_CSS[] =
 ".leg td{padding:4px 6px 4px 0;border-bottom:1px solid #3c3f41;vertical-align:top;}"
 ".leg tr:last-child td{border-bottom:0;}"
 ".leg td:first-child{white-space:nowrap;width:1%;}"
-".dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle;}";
+".dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle;}"
+".sdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#6f7477;}"
+".sdot.ok{background:var(--ok);}";
 
 static const char SCAN_HTML_HEAD[] =
 "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
@@ -129,7 +131,7 @@ static const char SCAN_HTML_BODY[] =
 
 "<div class='actions'>"
 "<button class='btn pri grow' id='bstream' onclick='scanToBrowser()'>Scan</button>"
-"<button class='btn sec' id='bserv' onclick='scanToServer()'>Scan to server</button>"
+"<button class='btn sec' id='bserv' onclick='scanToServer()' disabled title='Checking server…'><span class='sdot' id='sdot'></span>Scan to server</button>"
 "<button class='btn sec' id='beject' onclick='doEject()'>Eject</button>"
 "<button class='btn err' id='bstop' style='display:none' onclick='doStop()'>Stop</button>"
 "</div>"
@@ -373,6 +375,9 @@ static const char SCAN_HTML_BODY[] =
 "p.textContent=lbl;p.className='pill '+(s.state==='PAPER_CLAMPED'?'ready':(busy?'busy':(s.state==='ERROR'?'err':'')));"
 "const host=(s.hostname||'d600-scanner')+'.local';"
 "document.getElementById('sub').textContent=s.sta_connected?(host+' · '+s.sta_ip):('AP '+s.ap_ip);"
+"const bs=document.getElementById('bserv'),sd=document.getElementById('sdot');"
+"bs.disabled=!s.server_ok;bs.title=s.server_ok?'Send scan to server':'Server unreachable';"
+"sd.className='sdot'+(s.server_ok?' ok':'');"
 "}catch(e){}}"
 "setInterval(refresh,2000);refresh();"
 "</script></body></html>";
@@ -393,9 +398,8 @@ static const char CONFIG_HTML_BODY[] =
 "<div><label class='lbl'>Wi-Fi password <span id='wps'></span></label><input type='password' id='wifi_pass' placeholder='Leave blank to keep the saved password'></div></div>"
 "<div><label class='lbl'>Hostname</label><input id='hostname'></div>"
 "</div>"
-"<div class='card'><h2 class='sec-h'>Server upload</h2>"
-"<div><label class='lbl'>Upload URL</label><input id='upload_url' placeholder='https://host/upload'></div>"
-"<div class='row2'><div><label class='lbl'>Authorization header</label><input id='auth_header' placeholder='Authorization'></div>"
+"<div class='card'><h2 class='sec-h'>Server</h2>"
+"<div class='row2'><div><label class='lbl'>Server URL</label><input id='upload_url' placeholder='https://scan.example.com'></div>"
 "<div><label class='lbl'>Token <span id='ats'></span></label><input type='password' id='auth_token' placeholder='Leave blank to keep'></div></div>"
 "<div class='actions'>"
 "<label class='chk'><input type='checkbox' id='auto_upload'> Upload automatically after a button scan</label>"
@@ -461,7 +465,7 @@ static const char CONFIG_HTML_BODY[] =
 "function sr(p,r){if(!r)return;document.getElementById(p+'_act').value=r.action||'none';document.getElementById(p+'_sd').value=(r.side||'front')+'|'+(r.dpi||300);document.getElementById(p+'_c').value=r.color||'color';}"
 "function gr(p){const[s,d]=document.getElementById(p+'_sd').value.split('|');return{action:document.getElementById(p+'_act').value,side:s,dpi:+d,color:document.getElementById(p+'_c').value,passthrough:true};}"
 "async function load(){const c=await(await fetch('/api/config')).json();"
-"['wifi_ssid','hostname','upload_url','auth_header'].forEach(k=>document.getElementById(k).value=c[k]||'');"
+"['wifi_ssid','hostname','upload_url'].forEach(k=>document.getElementById(k).value=c[k]||'');"
 "document.getElementById('wps').textContent=c.wifi_pass_set?'· saved':'';"
 "document.getElementById('ats').textContent=c.auth_token_set?'· saved':'';"
 "['auto_upload','auto_eject','outbound_only'].forEach(k=>document.getElementById(k).checked=!!c[k]);"
@@ -474,7 +478,7 @@ static const char CONFIG_HTML_BODY[] =
 "document.getElementById('diag').textContent='FW '+s.app_version+' ('+s.running_part+') · PSRAM free '+Math.round(s.psram_free/1024)+' KB · Heap '+Math.round(s.heap_free/1024)+' KB · '+(s.sta_connected?(host+' · '+s.sta_ip):('AP '+s.ap_ip));}"
 "async function saveCfg(){const b={wifi_ssid:document.getElementById('wifi_ssid').value,wifi_pass:document.getElementById('wifi_pass').value,"
 "hostname:document.getElementById('hostname').value,upload_url:document.getElementById('upload_url').value,"
-"auth_header:document.getElementById('auth_header').value,auth_token:document.getElementById('auth_token').value,"
+"auth_token:document.getElementById('auth_token').value,"
 "auto_upload:document.getElementById('auto_upload').checked,auto_eject:document.getElementById('auto_eject').checked,"
 "outbound_only:document.getElementById('outbound_only').checked,"
 "btn_window_ms:+document.getElementById('btn_window_ms').value,idle_remind_min:+document.getElementById('idle_remind_min').value,"
