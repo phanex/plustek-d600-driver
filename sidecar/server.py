@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if REPO_ROOT not in sys.path:
@@ -96,19 +96,27 @@ def create_app(cfg: Optional[SidecarConfig] = None) -> FastAPI:
             except asyncio.CancelledError:
                 pass
 
-    app = FastAPI(title="Plustek D600 Sidecar", lifespan=lifespan)
+    app = FastAPI(title="Plustek D600 Sidecar", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
-    @app.get("/")
+    def _authorized(request: Request) -> bool:
+        if not cfg.auth_token:
+            return True
+        return hmac.compare_digest(request.headers.get(cfg.auth_header, ""), cfg.auth_token)
+
     @app.get("/health")
-    @app.get("/upload")
     async def health():
         return {"ok": True, "queued": job_queue.qsize()}
 
-    async def _ingest_scan(request: Request):
-        if cfg.auth_token:
-            got = request.headers.get(cfg.auth_header, "")
-            if not hmac.compare_digest(got, cfg.auth_token):
-                raise HTTPException(status_code=401, detail="unauthorized")
+    @app.get("/upload")
+    async def upload_probe(request: Request):
+        if not _authorized(request):
+            return Response(status_code=404)
+        return {"ok": True, "queued": job_queue.qsize()}
+
+    @app.post("/upload")
+    async def upload(request: Request):
+        if not _authorized(request):
+            return Response(status_code=404)
 
         buf = bytearray()
         async for chunk in request.stream():
@@ -139,11 +147,6 @@ def create_app(cfg: Optional[SidecarConfig] = None) -> FastAPI:
         await job_queue.put((job_id, bytes(buf), meta))
         log.info("Accepted %s (%d B) -> queued", job_id, len(buf))
         return {"ok": True, "job_id": job_id, "bytes": len(buf)}
-
-    @app.post("/")
-    @app.post("/upload")
-    async def upload(request: Request):
-        return await _ingest_scan(request)
 
     return app
 

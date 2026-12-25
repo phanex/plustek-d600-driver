@@ -45,7 +45,7 @@ def test_upload_auth_empty_and_atomic_zero_retention(tmp_path: Path):
     cfg = SidecarConfig(
         consume_dir=tmp_path / "consume",
         auth_header="Authorization",
-        auth_token="Bearer secret-token",
+        auth_token="secret-token-hex",
         default_profile="auto",
     )
     app = create_app(cfg)
@@ -53,16 +53,20 @@ def test_upload_auth_empty_and_atomic_zero_retention(tmp_path: Path):
 
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
-        assert client.get("/upload").status_code == 200
+        assert client.get("/").status_code == 404
+        assert client.get("/docs").status_code == 404
+        assert client.get("/upload").status_code == 404
+        assert client.post("/upload", content=raw).status_code == 404
 
-        assert client.post("/upload", content=raw).status_code == 401
-        assert client.post("/upload", content=b"", headers={"Authorization": "Bearer secret-token"}).status_code == 400
+        auth = {"Authorization": "secret-token-hex"}
+        assert client.get("/upload", headers=auth).status_code == 200
+        assert client.post("/upload", content=b"", headers=auth).status_code == 400
 
         r_ok = client.post(
             "/upload",
             content=raw,
             headers={
-                "Authorization": "Bearer secret-token",
+                **auth,
                 "X-D600-Mode-Id": "3",
                 "X-D600-Side": "front",
                 "X-D600-Color": "gray",
