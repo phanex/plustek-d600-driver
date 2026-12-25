@@ -565,20 +565,6 @@ static void supervisor_task(void *arg)
                     if (bst == SCANNER_STATE_PAPER_CLAMPED) {
                         ESP_LOGI(TAG, "BOOT short press with paper -> trigger btn_double");
                         s_boot_double_req = true;
-                    } else if (web_server_is_running() && s_admin_ondemand) {
-                        ESP_LOGI(TAG, "BOOT short press -> Stopping on-demand Admin Web UI");
-                        web_server_stop();
-                        wifi_mgr_exit_admin();
-                        s_admin_ondemand = false;
-                    } else {
-                        wifi_mgr_status_t bwst = {0};
-                        wifi_mgr_get_status(&bwst);
-                        ESP_LOGI(TAG, "BOOT short press -> Starting Admin Web UI (sta=%d)", bwst.sta_connected);
-                        web_server_start();
-                        if (!bwst.sta_connected) {
-                            wifi_mgr_force_ap();
-                        }
-                        s_admin_ondemand = true;
                     }
                 }
             }
@@ -595,6 +581,7 @@ static void supervisor_task(void *arg)
             if (last_http > 0 && (now_us - last_http) >= timeout_us) {
                 ESP_LOGI(TAG, "Admin UI idle timeout (%u min) -> stopping httpd", cfg->admin_timeout_min);
                 web_server_stop();
+                wifi_mgr_exit_admin();
                 s_admin_ondemand = false;
             }
         }
