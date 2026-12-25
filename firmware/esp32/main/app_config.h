@@ -77,6 +77,9 @@ typedef struct {
     uint16_t idle_remind_min;    /* 0 = disabled, default 15 */
     bool     outbound_only;      /* If true, HTTP server is stopped during normal runtime */
     uint16_t admin_timeout_min;  /* Auto-shutoff timeout for on-demand admin mode (default 10) */
+
+    /* Document midtone/gamma in percent (50..200 -> 0.50..2.00, default 100 = 1.00) */
+    uint16_t doc_gamma_pct;
 } app_config_t;
 
 esp_err_t app_config_init(void);

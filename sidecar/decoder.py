@@ -37,6 +37,7 @@ class ScanMeta:
     color: str = "color"     # color | gray
     dpi: int = 300           # 300 | 600
     profile: str = "auto"    # auto | docG | docC | photo
+    gamma: float = 1.0       # Photoshop-style midtone (0.5..2.5, 1.0 = linear)
 
     @classmethod
     def from_dict(cls, data: dict) -> "ScanMeta":
@@ -51,7 +52,12 @@ class ScanMeta:
         profile = str(data.get("profile", data.get("X-Profile", "auto"))).strip()
         if profile not in ("auto", "docG", "docC", "photo"):
             profile = "auto"
-        return cls(mode_id=mode_id, side=side, color=color, dpi=dpi, profile=profile)
+        raw_g = data.get("gamma", data.get("X-D600-Gamma", 1.0))
+        try:
+            gamma = max(0.5, min(2.5, float(raw_g)))
+        except (TypeError, ValueError):
+            gamma = 1.0
+        return cls(mode_id=mode_id, side=side, color=color, dpi=dpi, profile=profile, gamma=gamma)
 
     @classmethod
     def from_json_file(cls, path: str | Path) -> "ScanMeta":

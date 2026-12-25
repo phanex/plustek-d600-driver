@@ -6,7 +6,6 @@ import os
 import re
 import sys
 import time
-import zlib
 from pathlib import Path
 
 import cv2
@@ -98,7 +97,15 @@ def test_upload_auth_empty_and_atomic_zero_retention(tmp_path: Path):
         assert [p.name for p in tmp_path.iterdir()] == ["consume"]
 
 
-def test_upload_deflate_compressed_stream(tmp_path: Path):
+def test_upload_gamma_header_lifts_midtones(tmp_path: Path):
+    from sidecar.pipeline import _apply_levels_lut
+
+    # Verify Photoshop-style midtone > 1.0 lightens mid-gray values
+    ramp = np.arange(256, dtype=np.uint8)[None, :]
+    low = _apply_levels_lut(ramp, bp=20, wp=230, midtone=1.0)
+    high = _apply_levels_lut(ramp, bp=20, wp=230, midtone=1.25)
+    assert int(high[0, 125]) > int(low[0, 125])
+
     cfg = SidecarConfig(
         consume_dir=tmp_path / "consume",
         auth_header="Authorization",
@@ -107,35 +114,22 @@ def test_upload_deflate_compressed_stream(tmp_path: Path):
     )
     app = create_app(cfg)
     raw = _make_gray_receipt_bin()
-    comp = zlib.compress(raw, level=1)
-    assert len(comp) < len(raw)
-
     with TestClient(app) as client:
-        auth = {"Authorization": "secret-token-hex"}
-        # Reject corrupt deflate
-        r_bad = client.post("/upload", content=b"not-zlib", headers={**auth, "Content-Encoding": "deflate"})
-        assert r_bad.status_code == 400
-        # Reject unsupported encoding
-        r_unsup = client.post("/upload", content=raw, headers={**auth, "Content-Encoding": "br"})
-        assert r_unsup.status_code == 415
-        # Valid deflate stream decodes byte-for-byte into cropped PDF
         r_ok = client.post(
             "/upload",
-            content=comp,
+            content=raw,
             headers={
-                **auth,
-                "Content-Encoding": "deflate",
+                "Authorization": "secret-token-hex",
                 "X-D600-Mode-Id": "3",
                 "X-D600-Side": "front",
                 "X-D600-Color": "gray",
                 "X-D600-DPI": "300",
+                "X-D600-Gamma": "1.20",
             },
         )
         assert r_ok.status_code == 200
-        data = r_ok.json()
-        assert data["bytes"] == len(raw)
-        assert data["wire_bytes"] == len(comp)
-        pdf_path = cfg.consume_dir / f"{data['job_id']}.pdf"
+        assert r_ok.json()["gamma"] == 1.2
+        pdf_path = cfg.consume_dir / f"{r_ok.json()['job_id']}.pdf"
         for _ in range(100):
             if pdf_path.exists():
                 break

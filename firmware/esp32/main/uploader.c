@@ -1,6 +1,6 @@
 /*
- * uploader.c — Core-1 chunked HTTP/HTTPS uploader with persistent keep-alive TLS client
- *              and streaming zlib (Content-Encoding: deflate) compression in PSRAM.
+ * uploader.c — Core-1 chunked HTTP/HTTPS uploader with persistent keep-alive TLS client,
+ *              single-write 32 KB chunk framing, and X-D600-Gamma metadata header.
  */
 
 #include "uploader.h"
@@ -13,13 +13,11 @@
 #include <string.h>
 
 #include "esp_crt_bundle.h"
-#include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "zlib.h"
 
 static const char *TAG = "uploader";
 
@@ -41,20 +39,6 @@ static volatile scan_color_t s_color = SCAN_COLOR_RGB;
 static uploader_result_t s_res = {0};
 static volatile bool s_server_ok = false;
 static volatile bool s_uploading = false;
-
-static voidpf zlib_psram_alloc(voidpf opaque, uInt items, uInt size)
-{
-    (void)opaque;
-    size_t total = (size_t)items * (size_t)size;
-    void *p = heap_caps_calloc(1, total, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    return p ? p : calloc(1, total);
-}
-
-static void zlib_psram_free(voidpf opaque, voidpf address)
-{
-    (void)opaque;
-    free(address);
-}
 
 static void build_upload_url(char *dst, size_t dst_sz, const char *raw)
 {
@@ -117,7 +101,6 @@ static esp_http_client_handle_t ensure_client_locked(const char *url, const app_
 static void clear_post_headers_locked(esp_http_client_handle_t client)
 {
     esp_http_client_delete_header(client, "Content-Type");
-    esp_http_client_delete_header(client, "Content-Encoding");
     esp_http_client_delete_header(client, "X-D600-Side");
     esp_http_client_delete_header(client, "X-D600-Color");
     esp_http_client_delete_header(client, "X-D600-Mode");
@@ -126,6 +109,7 @@ static void clear_post_headers_locked(esp_http_client_handle_t client)
     esp_http_client_delete_header(client, "X-D600-St-Len");
     esp_http_client_delete_header(client, "X-D600-Duplex");
     esp_http_client_delete_header(client, "X-D600-DPI");
+    esp_http_client_delete_header(client, "X-D600-Gamma");
 }
 
 static void apply_auth_header_locked(esp_http_client_handle_t client, const app_config_t *cfg)
@@ -176,15 +160,11 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
     s_res.err = ESP_OK;
 
     app_config_t *cfg = calloc(1, sizeof(app_config_t));
-    uint8_t *in_buf = malloc(UPLOAD_CHUNK_SZ);
     uint8_t *frame = malloc(UPLOAD_FRAME_SZ);
-    uint8_t *out_buf = frame ? (frame + UPLOAD_FRAME_HDR_MAX) : NULL;
-    z_stream *zs = calloc(1, sizeof(z_stream));
-    if (!cfg || !in_buf || !frame || !zs) {
+    uint8_t *chunk = frame ? (frame + UPLOAD_FRAME_HDR_MAX) : NULL;
+    if (!cfg || !frame) {
         free(cfg);
-        free(in_buf);
         free(frame);
-        free(zs);
         s_res.err = ESP_ERR_NO_MEM;
         snprintf(s_res.msg, sizeof(s_res.msg), "Upload OOM");
         s_uploading = false;
@@ -194,30 +174,23 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
 
     if (cfg->upload_url[0] == '\0') {
         size_t got = 0;
-        while (ring_stream_read(in_buf, UPLOAD_CHUNK_SZ, &got, 5000) == ESP_OK && got > 0) {
+        while (ring_stream_read(chunk, UPLOAD_CHUNK_SZ, &got, 5000) == ESP_OK && got > 0) {
             s_res.bytes_sent += got;
         }
         snprintf(s_res.msg, sizeof(s_res.msg), "Saved locally (no server URL configured)");
         free(cfg);
-        free(in_buf);
         free(frame);
-        free(zs);
         s_uploading = false;
         return;
-    }
-
-    zs->zalloc = zlib_psram_alloc;
-    zs->zfree = zlib_psram_free;
-    /* windowBits=13 (8 KB sliding window -> >2 full 300 DPI RGB lines), memLevel=7, Z_BEST_SPEED */
-    int zrc = deflateInit2(zs, Z_BEST_SPEED, Z_DEFLATED, 13, 7, Z_DEFAULT_STRATEGY);
-    bool use_deflate = (zrc == Z_OK);
-    if (!use_deflate) {
-        ESP_LOGW(TAG, "deflateInit2 failed (%d) -> falling back to uncompressed stream", zrc);
     }
 
     const gl843_mode_profile_t *prof = gl843_get_mode_profile(mode);
     char url_buf[288];
     build_upload_url(url_buf, sizeof(url_buf), cfg->upload_url);
+
+    char gamma_hdr[12];
+    uint16_t gpct = cfg->doc_gamma_pct ? cfg->doc_gamma_pct : 100;
+    snprintf(gamma_hdr, sizeof(gamma_hdr), "%.2f", (double)gpct / 100.0);
 
     xSemaphoreTake(s_cli_mux, portMAX_DELAY);
 
@@ -230,13 +203,9 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
         esp_http_client_set_method(client, HTTP_METHOD_POST);
         esp_http_client_set_timeout_ms(client, 15000);
         esp_http_client_set_header(client, "Content-Type", "application/octet-stream");
-        if (use_deflate) {
-            esp_http_client_set_header(client, "Content-Encoding", "deflate");
-        } else {
-            esp_http_client_delete_header(client, "Content-Encoding");
-        }
         esp_http_client_set_header(client, "X-D600-Side", app_config_side_str(side));
         esp_http_client_set_header(client, "X-D600-Color", app_config_color_str(color));
+        esp_http_client_set_header(client, "X-D600-Gamma", gamma_hdr);
         if (prof) {
             char num[16];
             esp_http_client_set_header(client, "X-D600-Mode", prof->name);
@@ -252,8 +221,8 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
         apply_auth_header_locked(client, cfg);
 
         if (attempt == 0) {
-            ESP_LOGI(TAG, "Opening chunked upload to %s (side=%s, color=%s, deflate=%d, warm=%d)...",
-                     url_buf, app_config_side_str(side), app_config_color_str(color), use_deflate, s_server_ok);
+            ESP_LOGI(TAG, "Opening chunked upload to %s (side=%s, color=%s, gamma=%s, warm=%d)...",
+                     url_buf, app_config_side_str(side), app_config_color_str(color), gamma_hdr, s_server_ok);
         } else {
             ESP_LOGW(TAG, "Retrying upload on fresh connection...");
         }
@@ -268,21 +237,16 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
         snprintf(s_res.msg, sizeof(s_res.msg), "Connection failed: %s", esp_err_to_name(s_res.err));
         ESP_LOGE(TAG, "%s", s_res.msg);
         ring_stream_abort();
-        if (use_deflate) deflateEnd(zs);
         xSemaphoreGive(s_cli_mux);
         free(cfg);
-        free(in_buf);
         free(frame);
-        free(zs);
         s_uploading = false;
         return;
     }
 
-    size_t raw_bytes = 0;
-    size_t wire_bytes = 0;
     size_t got = 0;
     while (true) {
-        err = ring_stream_read(in_buf, UPLOAD_CHUNK_SZ, &got, 15000);
+        err = ring_stream_read(chunk, UPLOAD_CHUNK_SZ, &got, 15000);
         if (err != ESP_OK) {
             s_res.err = err;
             snprintf(s_res.msg, sizeof(s_res.msg), "Stream aborted: %s", esp_err_to_name(err));
@@ -290,82 +254,26 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
             break;
         }
         if (got == 0) {
-            if (raw_bytes == 0) {
+            if (s_res.bytes_sent == 0) {
                 /* Do not send an empty chunked POST if scan produced 0 bytes */
                 s_res.err = ESP_FAIL;
                 snprintf(s_res.msg, sizeof(s_res.msg), "Empty scan aborted");
                 break;
             }
-            if (use_deflate) {
-                zs->next_in = Z_NULL;
-                zs->avail_in = 0;
-                int fstatus;
-                do {
-                    zs->next_out = out_buf;
-                    zs->avail_out = UPLOAD_CHUNK_SZ;
-                    fstatus = deflate(zs, Z_FINISH);
-                    size_t produced = UPLOAD_CHUNK_SZ - zs->avail_out;
-                    if (produced > 0) {
-                        if (write_http_chunk_framed(client, frame, produced) != ESP_OK) {
-                            s_res.err = ESP_FAIL;
-                            snprintf(s_res.msg, sizeof(s_res.msg), "HTTP deflate flush write failed");
-                            break;
-                        }
-                        wire_bytes += produced;
-                    }
-                } while (fstatus == Z_OK && s_res.err == ESP_OK);
-                if (s_res.err == ESP_OK && fstatus != Z_STREAM_END) {
-                    s_res.err = ESP_FAIL;
-                    snprintf(s_res.msg, sizeof(s_res.msg), "deflate finish err=%d", fstatus);
-                }
-            }
-            if (s_res.err == ESP_OK && write_all(client, "0\r\n\r\n", 5) != ESP_OK) {
+            if (write_all(client, "0\r\n\r\n", 5) != ESP_OK) {
                 s_res.err = ESP_FAIL;
                 snprintf(s_res.msg, sizeof(s_res.msg), "HTTP EOF chunk write failed");
             }
             break;
         }
-
-        raw_bytes += got;
-        if (use_deflate) {
-            zs->next_in = in_buf;
-            zs->avail_in = (uInt)got;
-            while (zs->avail_in > 0 && s_res.err == ESP_OK) {
-                zs->next_out = out_buf;
-                zs->avail_out = UPLOAD_CHUNK_SZ;
-                int rc = deflate(zs, Z_NO_FLUSH);
-                if (rc != Z_OK) {
-                    s_res.err = ESP_FAIL;
-                    snprintf(s_res.msg, sizeof(s_res.msg), "deflate err=%d", rc);
-                    ring_stream_abort();
-                    break;
-                }
-                size_t produced = UPLOAD_CHUNK_SZ - zs->avail_out;
-                if (produced > 0) {
-                    if (write_http_chunk_framed(client, frame, produced) != ESP_OK) {
-                        s_res.err = ESP_FAIL;
-                        snprintf(s_res.msg, sizeof(s_res.msg), "HTTP chunk write failed");
-                        ring_stream_abort();
-                        break;
-                    }
-                    wire_bytes += produced;
-                }
-            }
-        } else {
-            memcpy(out_buf, in_buf, got);
-            if (write_http_chunk_framed(client, frame, got) != ESP_OK) {
-                s_res.err = ESP_FAIL;
-                snprintf(s_res.msg, sizeof(s_res.msg), "HTTP chunk write failed");
-                ring_stream_abort();
-                break;
-            }
-            wire_bytes += got;
+        if (write_http_chunk_framed(client, frame, got) != ESP_OK) {
+            s_res.err = ESP_FAIL;
+            snprintf(s_res.msg, sizeof(s_res.msg), "HTTP chunk write failed");
+            ring_stream_abort();
+            break;
         }
-        if (s_res.err != ESP_OK) break;
+        s_res.bytes_sent += got;
     }
-
-    if (use_deflate) deflateEnd(zs);
-    s_res.bytes_sent = wire_bytes;
 
     if (s_res.err == ESP_OK) {
         esp_http_client_fetch_headers(client);
@@ -374,14 +282,8 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
         clear_post_headers_locked(client);
         if (s_res.http_status >= 200 && s_res.http_status < 300) {
             s_server_ok = true;
-            if (use_deflate && raw_bytes > 0) {
-                unsigned pct = (unsigned)((wire_bytes * 100ULL) / raw_bytes);
-                snprintf(s_res.msg, sizeof(s_res.msg), "Sent %u KB of %u KB (%u%%, HTTP %d)",
-                         (unsigned)(wire_bytes / 1024U), (unsigned)(raw_bytes / 1024U), pct, s_res.http_status);
-            } else {
-                snprintf(s_res.msg, sizeof(s_res.msg), "Sent %u KB (HTTP %d)",
-                         (unsigned)(wire_bytes / 1024U), s_res.http_status);
-            }
+            snprintf(s_res.msg, sizeof(s_res.msg), "Sent %u KB (HTTP %d)",
+                     (unsigned)(s_res.bytes_sent / 1024U), s_res.http_status);
             ESP_LOGI(TAG, "%s", s_res.msg);
         } else {
             s_server_ok = false;
@@ -400,9 +302,7 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
 
     xSemaphoreGive(s_cli_mux);
     free(cfg);
-    free(in_buf);
     free(frame);
-    free(zs);
     s_uploading = false;
 }
 

@@ -16,6 +16,7 @@ class ProcessOptions:
     crop: bool = True
     deskew: bool = True
     max_skew_deg: float = 10.0
+    gamma: float = 1.0         # Photoshop-style midtone for docG/docC (1.0 = linear, >1 lighter)
 
 
 def _to_gray(img: np.ndarray) -> np.ndarray:
@@ -287,35 +288,37 @@ def _adaptive_levels_pts(gray: np.ndarray) -> Tuple[int, int]:
     return bp, max(bp + 45, wp)
 
 
-def _apply_levels_lut(gray: np.ndarray, bp: int, wp: int, gamma: float) -> np.ndarray:
+def _apply_levels_lut(gray: np.ndarray, bp: int, wp: int, midtone: float = 1.0) -> np.ndarray:
     span = max(40.0, float(wp - bp))
+    g = max(0.5, min(2.5, float(midtone)))
     x = np.clip((np.arange(256, dtype=np.float32) - bp) / span, 0.0, 1.0)
-    x = np.power(x, gamma)
+    # Photoshop Levels midtone: values > 1.0 lift midtones (exponent = 1 / midtone)
+    x = np.power(x, 1.0 / g)
     lut = np.clip(np.round(x * 255.0), 0, 255).astype(np.uint8)
     return cv2.LUT(gray, lut)
 
 
-def enhance_doc_gray(img: np.ndarray, dpi: int) -> np.ndarray:
+def enhance_doc_gray(img: np.ndarray, dpi: int, midtone: float = 1.0) -> np.ndarray:
     """docG: illumination flattening + adaptive histogram levels + clean paper clamp (OCR-friendly)."""
     gray = _best_doc_channel(img)
     norm = _background_divide(gray, dpi=dpi)
     bp, wp = _adaptive_levels_pts(norm)
-    out = _apply_levels_lut(norm, bp, wp, gamma=1.10)
+    out = _apply_levels_lut(norm, bp, wp, midtone=midtone)
     out[out >= 238] = 255
     return out
 
 
-def enhance_doc_color(img: np.ndarray, dpi: int) -> np.ndarray:
+def enhance_doc_color(img: np.ndarray, dpi: int, midtone: float = 1.0) -> np.ndarray:
     """docC: whiten paper background while preserving colored stamps, pens, and logos."""
     if img.ndim == 2:
-        return enhance_doc_gray(img, dpi=dpi)
+        return enhance_doc_gray(img, dpi=dpi, midtone=midtone)
 
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
     l_ch, a_ch, b_ch = cv2.split(lab)
 
     l_norm = _background_divide(l_ch, dpi=dpi)
     bp, wp = _adaptive_levels_pts(l_norm)
-    l_out = _apply_levels_lut(l_norm, bp, wp, gamma=1.06)
+    l_out = _apply_levels_lut(l_norm, bp, wp, midtone=midtone)
 
     # Protect saturated stamps/ink from paper whitening
     chroma_dist = np.hypot(a_ch.astype(np.float32) - 128.0, b_ch.astype(np.float32) - 128.0)
@@ -379,9 +382,9 @@ def process_page(
     used_profile = resolve_profile(cur, opts.profile, hw_color=hw_color)
     if not opts.raw:
         if used_profile == "docG":
-            cur = enhance_doc_gray(cur, dpi=dpi)
+            cur = enhance_doc_gray(cur, dpi=dpi, midtone=opts.gamma)
         elif used_profile == "docC":
-            cur = enhance_doc_color(cur, dpi=dpi)
+            cur = enhance_doc_color(cur, dpi=dpi, midtone=opts.gamma)
         elif used_profile == "photo":
             cur = enhance_photo(cur, is_rear=is_rear)
         stages["04_enhanced"] = cur

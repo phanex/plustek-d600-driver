@@ -10,7 +10,6 @@ import logging
 import os
 import sys
 import uuid
-import zlib
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,20 +37,26 @@ class SidecarConfig:
     auth_header: str
     auth_token: str
     default_profile: str
+    default_gamma: float = 1.0
 
     @classmethod
     def from_env(cls) -> "SidecarConfig":
+        try:
+            gamma = max(0.5, min(2.5, float(os.environ.get("D600_DOC_MIDTONE", "1.0"))))
+        except ValueError:
+            gamma = 1.0
         return cls(
             consume_dir=Path(os.environ.get("D600_CONSUME_DIR", "/consume")),
             auth_header=os.environ.get("D600_AUTH_HEADER", "Authorization").strip() or "Authorization",
             auth_token=os.environ.get("D600_AUTH_TOKEN", ""),
             default_profile=os.environ.get("D600_DEFAULT_PROFILE", "auto").strip() or "auto",
+            default_gamma=gamma,
         )
 
 
 def process_job_sync(job_id: str, raw_bytes: bytes, meta: ScanMeta, cfg: SidecarConfig) -> Path:
     """Decode in-memory raw stream, enhance, build PDF, and atomically write into consume_dir."""
-    opts = ProcessOptions(profile=meta.profile or cfg.default_profile)
+    opts = ProcessOptions(profile=meta.profile or cfg.default_profile, gamma=meta.gamma)
     pdf_bytes, used_profiles = convert_bin_to_pdf(raw_bytes, meta, opts)
 
     # Temp file lives inside consume_dir so os.replace() stays atomic on the same filesystem mount
@@ -65,7 +70,14 @@ def process_job_sync(job_id: str, raw_bytes: bytes, meta: ScanMeta, cfg: Sidecar
         tmp_pdf.unlink(missing_ok=True)
         raise
 
-    log.info("Job %s -> %s (%d B, profiles=%s)", job_id, final_pdf.name, len(pdf_bytes), used_profiles)
+    log.info(
+        "Job %s -> %s (%d B, profiles=%s, gamma=%.2f)",
+        job_id,
+        final_pdf.name,
+        len(pdf_bytes),
+        used_profiles,
+        opts.gamma,
+    )
     return final_pdf
 
 
@@ -119,42 +131,12 @@ def create_app(cfg: Optional[SidecarConfig] = None) -> FastAPI:
         if not _authorized(request):
             return Response(status_code=404)
 
-        enc = request.headers.get("Content-Encoding", "").strip().lower()
-        if enc and enc != "deflate":
-            raise HTTPException(status_code=415, detail="unsupported content-encoding")
-
         buf = bytearray()
-        wire_bytes = 0
-        decomp = zlib.decompressobj() if enc == "deflate" else None
         async for chunk in request.stream():
-            if not chunk:
-                continue
-            wire_bytes += len(chunk)
-            if wire_bytes > MAX_UPLOAD_BYTES:
-                raise HTTPException(status_code=413, detail="scan exceeds limit")
-            if decomp is not None:
-                try:
-                    piece = decomp.decompress(chunk, max_length=MAX_UPLOAD_BYTES - len(buf) + 1)
-                except zlib.error as exc:
-                    raise HTTPException(status_code=400, detail=f"invalid deflate stream: {exc}")
-                if len(buf) + len(piece) > MAX_UPLOAD_BYTES:
-                    raise HTTPException(status_code=413, detail="decompressed scan exceeds limit")
-                buf.extend(piece)
-            else:
+            if chunk:
                 if len(buf) + len(chunk) > MAX_UPLOAD_BYTES:
                     raise HTTPException(status_code=413, detail="scan exceeds limit")
                 buf.extend(chunk)
-
-        if decomp is not None:
-            try:
-                tail = decomp.flush()
-            except zlib.error as exc:
-                raise HTTPException(status_code=400, detail=f"invalid deflate tail: {exc}")
-            if len(buf) + len(tail) > MAX_UPLOAD_BYTES:
-                raise HTTPException(status_code=413, detail="decompressed scan exceeds limit")
-            buf.extend(tail)
-            if not decomp.eof:
-                raise HTTPException(status_code=400, detail="truncated deflate stream")
 
         if not buf:
             raise HTTPException(status_code=400, detail="empty scan body")
@@ -164,6 +146,7 @@ def create_app(cfg: Optional[SidecarConfig] = None) -> FastAPI:
         mode_id = int(mode_str) if mode_str.isdigit() else 0
         dpi_str = request.headers.get("X-D600-DPI", "300").strip()
         dpi = int(dpi_str) if dpi_str.isdigit() else 300
+        gamma_hdr = request.headers.get("X-D600-Gamma", "").strip()
         job_id = f"d600_{ts}_m{mode_id}_{uuid.uuid4().hex[:6]}"
 
         meta = ScanMeta.from_dict(
@@ -173,15 +156,12 @@ def create_app(cfg: Optional[SidecarConfig] = None) -> FastAPI:
                 "color": request.headers.get("X-D600-Color", "color"),
                 "dpi": dpi,
                 "profile": request.headers.get("X-Profile", cfg.default_profile),
+                "gamma": gamma_hdr if gamma_hdr else cfg.default_gamma,
             }
         )
         await job_queue.put((job_id, bytes(buf), meta))
-        if enc == "deflate":
-            ratio = (wire_bytes * 100.0) / max(len(buf), 1)
-            log.info("Accepted %s (wire=%d B, raw=%d B, %.1f%% deflate) -> queued", job_id, wire_bytes, len(buf), ratio)
-        else:
-            log.info("Accepted %s (%d B) -> queued", job_id, len(buf))
-        return {"ok": True, "job_id": job_id, "bytes": len(buf), "wire_bytes": wire_bytes}
+        log.info("Accepted %s (%d B, gamma=%.2f) -> queued", job_id, len(buf), meta.gamma)
+        return {"ok": True, "job_id": job_id, "bytes": len(buf), "gamma": meta.gamma}
 
     return app
 

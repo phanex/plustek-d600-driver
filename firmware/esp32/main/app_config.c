@@ -136,6 +136,7 @@ static void set_defaults_locked(void)
     s_cfg->idle_remind_min = 15;
     s_cfg->outbound_only = false;
     s_cfg->admin_timeout_min = 10;
+    s_cfg->doc_gamma_pct = 100;
 }
 
 static uint16_t clamp_u16(int val, uint16_t lo, uint16_t hi)
@@ -214,6 +215,9 @@ static esp_err_t save_locked(void)
             .admin_timeout_min = s_cfg->admin_timeout_min,
         };
         err = nvs_set_blob(h, "p4_cfg", &p4, sizeof(p4));
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_u16(h, "dgamma", s_cfg->doc_gamma_pct ? s_cfg->doc_gamma_pct : 100);
     }
     if (err == ESP_OK) err = nvs_commit(h);
 
@@ -391,6 +395,10 @@ esp_err_t app_config_init(void)
             s_cfg->outbound_only = (p4.outbound_only != 0);
             s_cfg->admin_timeout_min = clamp_u16(p4.admin_timeout_min ? p4.admin_timeout_min : 10, 1, 120);
         }
+        uint16_t dg = 100;
+        if (nvs_get_u16(h, "dgamma", &dg) == ESP_OK) {
+            s_cfg->doc_gamma_pct = clamp_u16(dg, 50, 200);
+        }
         nvs_close(h);
         ESP_LOGI(TAG, "Loaded config (ssid='%s', side=%s, dpi=%u, color=%s)",
                  s_cfg->wifi_ssid, app_config_side_str(s_cfg->default_side),
@@ -528,6 +536,11 @@ esp_err_t app_config_update_json(const char *json_str, size_t len)
     cJSON *atm = cJSON_GetObjectItemCaseSensitive(root, "admin_timeout_min");
     if (cJSON_IsNumber(atm)) s_cfg->admin_timeout_min = clamp_u16(atm->valueint, 1, 120);
 
+    cJSON *dg = cJSON_GetObjectItemCaseSensitive(root, "doc_gamma");
+    if (cJSON_IsNumber(dg)) {
+        s_cfg->doc_gamma_pct = clamp_u16((int)(dg->valuedouble * 100.0 + 0.5), 50, 200);
+    }
+
     esp_err_t err = save_locked();
     xSemaphoreGive(s_mux);
     cJSON_Delete(root);
@@ -585,6 +598,7 @@ char *app_config_to_json(void)
     cJSON_AddNumberToObject(root, "idle_remind_min", s_cfg->idle_remind_min);
     cJSON_AddBoolToObject(root, "outbound_only", s_cfg->outbound_only);
     cJSON_AddNumberToObject(root, "admin_timeout_min", s_cfg->admin_timeout_min);
+    cJSON_AddNumberToObject(root, "doc_gamma", (double)(s_cfg->doc_gamma_pct ? s_cfg->doc_gamma_pct : 100) / 100.0);
     xSemaphoreGive(s_mux);
 
     char *out = cJSON_PrintUnformatted(root);
