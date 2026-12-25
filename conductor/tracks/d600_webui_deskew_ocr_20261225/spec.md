@@ -14,7 +14,10 @@
 - **Keep minimal top controls:**
   - `Auto-crop` (on by default)
   - `Auto-deskew` (on by default)
-  - `Doc enhance` (on by default)
+  - `Auto-levels` (on by default — adaptive histogram; **no** `Paper white` checkbox needed on D600's uniform CIS lamp)
+- **Preview container (no deceptive dark frame):**
+  - Remove `.cwrap` dark background/padding (`padding: 0; background: transparent; border: 0;`) so users never mistake container padding for uncropped black scanner margins.
+  - Keep `align-items: flex-start` + vertical scroll so tall receipts always start at the top.
 - **Single logical action bar — duplicated at BOTH top and bottom of each page card:**
   - `[↻ 90°]` (single button; 4 clicks = 0°, 2 clicks = 180°)
   - `[JPEG (92%) | PNG]` dropdown
@@ -34,5 +37,6 @@ Because the D600 is an **A6 sheetfed scanner**, receipts/cards sit on a solid bl
 4. **Run `Doc enhance` LAST** (strictly on the cropped paper interior: 8× downsampled morphological closing + box blur + division + percentile stretch + mild gamma, preserving colored stamps/logos).
 
 ## 4. Scope Boundary
-- **Client-side / ESP32 Web UI:** Clean scan, reliable A6 deskew/crop/enhance, local PNG/JPG save.
+- **Client-side / ESP32 Web UI:** Clean scan, reliable A6 deskew/crop/adaptive `Auto-levels`, local PNG/JPG save.
+- **Visual design variants (optional):** Maintainer may ask Muse on GitHub to propose alternative HTML/CSS layouts on a separate branch, preserving the exact JS functional contract and keeping `/api/ota` at index `0` (`_Static_assert` in `web_server.c`).
 - **OCR / Searchable "Sandwich PDF":** Out of scope here — handled on the server sidecar (`d600_docker_sidecar_pipeline_20261210`) with lightweight **Tesseract/OCRmyPDF** + optional LLM-assisted correction/JSON extraction (no heavy Surya).

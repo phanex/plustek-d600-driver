@@ -19,7 +19,13 @@
   - Expectation: this is the **first time** the Phase 4 sources are compiled by ESP-IDF at all — `status_led.c.obj` is absent from the local build tree and `.ninja_log` has no `status_led` entry, so a first-attempt failure is a normal outcome, not a regression.
 - [x] Task 0.2: Record the run id, target, and compiler warnings in this plan (`[CI: <run-id> OK|FAIL]`) and fix any compile error before Task 1.1.
   - `[CI: 51668103819 OK]` (`exp/fs-bufferfull-pre-scan-regs` @ `f4f025e`, target `esp32s3`, ESP-IDF `v5.4.4`, 2m50s) — built cleanly and OTA-flashed to `ota_1` (`http://192.168.0.134`). Also fixed silent `/api/ota` 404 caused by `cfg.max_uri_handlers=14` with 15 URIs (`4c04b62` -> `18`, hardened in `f4f025e` with `/api/ota` at index `0` + `_Static_assert` + registration error logging).
+  - `[CI: 51682677272 OK]` (`exp/fs-bufferfull-pre-scan-regs` @ `526701e`, 2m27s, `ota_0`) — permanent `mode=0` `BUFSEL=0x0F`, `7 MB` PSRAM ring buffer (`1,043 KB` free PSRAM), debug hooks (`/api/dbg_ctrl`, `/api/logs`, `s_log_ring`) removed, verified live on real receipt.
   - Known risk areas to watch in the log: `driver/gpio.h` and `driver/rmt_tx.h` availability with the current `REQUIRES` list (`main/CMakeLists.txt`), `CONFIG_D600_LED_*` symbols being undefined until `Kconfig.projbuild` is registered, and `gpio_config()` return-value warnings.
+- [ ] Task 0.5: Tracked loose ends carried from 2026-12-24/25 sessions:
+  - Merge `exp/fs-bufferfull-pre-scan-regs` into `master` (currently `master` is at `2e961f4`) after Web UI track finishes.
+  - Review and close (or cherry-pick valid doc notes from) open PR #1 (`audit/eop-correctness-2026-12-17`).
+  - Back off / silence the 20 s `esp-tls select() timeout` health-probe log spam when `upload_url` points to an unreachable server (restore/verify `upload_url` when the Docker sidecar is deployed).
+  - Verify and clarify `st_len` semantics in `docs/HARDWARE_SSOT.md` (line 8 pixel tail vs status trailer).
 - [ ] Task 0.3: Confirm shipping posture for accepted-risk F-12 and record the answer in spec.md §2 (factory defaults vs. operator-enabled `outbound_only`).
 - [ ] Task 0.4: Phase Verification & Checkpoint (Refer to workflow.md) `[checkpoint: ]`
 

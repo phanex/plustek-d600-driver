@@ -13,9 +13,11 @@
 - [ ] Task 1.2: Verify the exact same edge-fit logic translates cleanly to `sidecar/pipeline.py` (portable reference).
 
 ## Phase 2: Update `web_server.c` UI
-- [ ] Task 2.1: Remove `Send processed image(s) to API` card, `Manual crop (%)`, `Reset Crop`, and 3 rotate buttons.
-- [ ] Task 2.2: Add unified `[↻ 90°] [JPEG 92% | PNG] [Save]` bar at **both top and bottom** of each page card, plus the verified Phase 1 JS pipeline.
-- [ ] Task 2.3: Syntax-check extracted JS with `node --check` and visually test the rendered HTML locally.
+- [ ] Task 2.1: Remove `Send processed image(s) to API` card, `Manual crop (%)`, `Reset Crop`, `Paper white`, and 3 rotate buttons.
+- [ ] Task 2.2: Remove deceptive `.cwrap` dark background/padding (`padding: 0; background: transparent; border: 0;`), keeping `align-items: flex-start`.
+- [ ] Task 2.3: Add unified `[↻ 90°] [JPEG 92% | PNG] [Save]` bar at **both top and bottom** of each page card, plus the verified Phase 1 JS pipeline (`edge-fit` deskew → rotate on `#000` → 3-pass `auto_crop` → adaptive histogram `Auto-levels`).
+- [ ] Task 2.4: Optionally review/merge visual layout variants proposed by Muse on GitHub (must preserve JS functional contract and `/api/ota` index `0` + `_Static_assert`).
+- [ ] Task 2.5: Syntax-check extracted JS with `node --check` and visually test the rendered HTML locally.
 
-## Phase 3: Single CI Build, OTA & Verification
-- [ ] Task 3.1: One clean CI build (preserving `/api/ota` at index `0` + `_Static_assert`), OTA-flash, verify live scan on real receipt, record `[CI: <run-id> OK]`, and close track.
+## Phase 3: Single CI Build, OTA & Merge
+- [ ] Task 3.1: One clean CI build (preserving `/api/ota` at index `0` + `_Static_assert`), OTA-flash, verify live scan on real receipt, record `[CI: <run-id> OK]`, delete `scratch/test_deskew.html`, merge `exp/fs-bufferfull-pre-scan-regs` → `master`, and close track.
