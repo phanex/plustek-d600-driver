@@ -226,32 +226,14 @@ def enhance_doc_color(img: np.ndarray, dpi: int) -> np.ndarray:
 
 
 def enhance_photo(img: np.ndarray, is_rear: bool = False) -> np.ndarray:
-    """photo: Calibrated CIS tone + bounded white-balance + mild LAB CLAHE (no whitening)."""
+    """photo: near-identity. ID/bank cards must keep their colors: only a
+    whisper of black/white point trim, no gamma, no white-balance, no CLAHE
+    (all three visibly shift saturated card colors)."""
     if img.ndim == 2:
         return img
-
     arr = img.astype(np.float32) / 255.0
-    # Calibrated black/white levels for D600 CIS
-    black_pt = 0.02
-    white_pt = 0.96
-    gamma = 1.16 if not is_rear else 1.20
-    arr = np.clip((arr - black_pt) / (white_pt - black_pt), 0.0, 1.0)
-    arr = np.power(arr, 1.0 / gamma)
-    bgr = (arr * 255.0).astype(np.uint8)
-
-    # Bounded white-balance (max +/-10% per channel so saturated cards don't shift)
-    ch_means = bgr.reshape(-1, 3).mean(axis=0)
-    avg_mean = float(ch_means.mean())
-    if avg_mean > 15.0:
-        gains = np.clip(avg_mean / np.maximum(ch_means, 1.0), 0.90, 1.10)
-        bgr = np.clip(bgr.astype(np.float32) * gains, 0.0, 255.0).astype(np.uint8)
-
-    # Mild CLAHE on L only for crisp micro-text on ID cards/licenses
-    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
-    l_ch, a_ch, b_ch = cv2.split(lab)
-    clahe = cv2.createCLAHE(clipLimit=1.4, tileGridSize=(8, 8))
-    l_eq = clahe.apply(l_ch)
-    return cv2.cvtColor(cv2.merge([l_eq, a_ch, b_ch]), cv2.COLOR_LAB2BGR)
+    arr = np.clip((arr - 0.01) / 0.98, 0.0, 1.0)
+    return (arr * 255.0).astype(np.uint8)
 
 
 def process_page(

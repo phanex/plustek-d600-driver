@@ -54,3 +54,20 @@ Paperless never sees a partial file.
 pip install -r sidecar/requirements-dev.txt
 python -m pytest sidecar/tests -q
 ```
+
+## Why Python, not Go
+
+A Go binary would be ~15 MB, but the image pipeline needs OpenCV-grade
+geometry (min-area-rect deskew, morphology, LAB levels). In Go that means
+gocv + system OpenCV libraries, which lands at the same or larger image
+than this one (~350 MB: python slim + opencv-python-headless + numpy)
+with cgo fragility on top. Pure-Go imaging has no equivalent deskew/crop
+quality. So Python stays; the size cost is OpenCV, not the language.
+
+Deskew/crop approach: paper-edge detection against the black transport
+(contour + min-area rect, text-line morphology fallback), crop to paper,
+profile-based levels (`docG`/`docC` whiten paper, `photo` is near-identity
+so ID/bank card colors survive). unpaper-style cleanup was considered and
+rejected for now: it targets binarized book scans and would fight the
+color profiles; the contour approach matches commercial sheetfed behavior
+on this hardware because the transport background is uniformly black.

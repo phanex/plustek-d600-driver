@@ -78,3 +78,27 @@ def test_restart_recovers_unfinished_job(tmp_path):
             if pdf.exists(): break
             time.sleep(0.05)
         assert pdf.exists()
+
+def test_duplex_card_colors_preserved(tmp_path):
+    # Colored card (known BGR) tilted on black transport, both sides.
+    from sidecar.bin2pdf import convert_bin_to_pdf
+    from sidecar.decoder import ScanMeta
+    from sidecar.pipeline import ProcessOptions
+    card_bgr = (180, 110, 40)
+    def card(angle):
+        img = np.zeros((900, 1240, 3), np.uint8)
+        cv2.rectangle(img, (300, 250), (940, 650), card_bgr, -1)
+        cv2.rectangle(img, (360, 320), (700, 380), (240, 240, 240), -1)
+        m = cv2.getRotationMatrix2D((620, 450), angle, 1.0)
+        return cv2.warpAffine(img, m, (1240, 900), borderValue=(0,0,0))
+    raw = _duplex_raw(card(3.0), card(-3.0))
+    dbg = tmp_path / "dbg"
+    pdf, profs = convert_bin_to_pdf(raw, ScanMeta(mode_id=1, side="duplex", color="color", dpi=300, profile="photo"),
+                                    ProcessOptions(profile="photo"), debug_dir=dbg)
+    assert len(_pdf_pages(pdf)) == 2
+    for side in ("front", "rear"):
+        final = cv2.imread(str(dbg / f"{side}_04_enhanced.png"))
+        h, w = final.shape[:2]
+        assert 380 < h < 470 and 600 < w < 700, (side, final.shape)  # cropped to card, not full frame
+        center = final[h//2 + 80, w//2].astype(int)  # solid card area below white stripe
+        assert np.all(np.abs(center - np.array(card_bgr)) <= 6), (side, center)
