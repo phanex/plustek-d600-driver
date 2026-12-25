@@ -80,6 +80,8 @@ typedef struct {
 
     /* Document midtone/gamma in percent (50..200 -> 0.50..2.00, default 100 = 1.00) */
     uint16_t doc_gamma_pct;
+    /* Hardware CIS exposure multiplier in percent (50..200, default 100 = factory, capped < LPERIOD-16) */
+    uint16_t doc_exp_pct;
 } app_config_t;
 
 esp_err_t app_config_init(void);
@@ -90,6 +92,7 @@ esp_err_t app_config_set_upload(const char *url, const char *auth_header, const 
 char *app_config_to_json(void);
 esp_err_t app_config_reset(void);
 uint16_t app_config_get_btn_window_ms(void);
+uint16_t app_config_get_exp_pct(void);
 
 /**
  * Resolve user-facing (side, dpi, color) into the underlying GL843 hardware mode.

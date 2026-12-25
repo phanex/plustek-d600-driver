@@ -137,6 +137,7 @@ static void set_defaults_locked(void)
     s_cfg->outbound_only = false;
     s_cfg->admin_timeout_min = 10;
     s_cfg->doc_gamma_pct = 100;
+    s_cfg->doc_exp_pct = 100;
 }
 
 static uint16_t clamp_u16(int val, uint16_t lo, uint16_t hi)
@@ -218,6 +219,9 @@ static esp_err_t save_locked(void)
     }
     if (err == ESP_OK) {
         err = nvs_set_u16(h, "dgamma", s_cfg->doc_gamma_pct ? s_cfg->doc_gamma_pct : 100);
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_u16(h, "dexp", s_cfg->doc_exp_pct ? s_cfg->doc_exp_pct : 100);
     }
     if (err == ESP_OK) err = nvs_commit(h);
 
@@ -399,6 +403,10 @@ esp_err_t app_config_init(void)
         if (nvs_get_u16(h, "dgamma", &dg) == ESP_OK) {
             s_cfg->doc_gamma_pct = clamp_u16(dg, 50, 200);
         }
+        uint16_t de = 100;
+        if (nvs_get_u16(h, "dexp", &de) == ESP_OK) {
+            s_cfg->doc_exp_pct = clamp_u16(de, 50, 200);
+        }
         nvs_close(h);
         ESP_LOGI(TAG, "Loaded config (ssid='%s', side=%s, dpi=%u, color=%s)",
                  s_cfg->wifi_ssid, app_config_side_str(s_cfg->default_side),
@@ -540,6 +548,10 @@ esp_err_t app_config_update_json(const char *json_str, size_t len)
     if (cJSON_IsNumber(dg)) {
         s_cfg->doc_gamma_pct = clamp_u16((int)(dg->valuedouble * 100.0 + 0.5), 50, 200);
     }
+    cJSON *de = cJSON_GetObjectItemCaseSensitive(root, "exp_pct");
+    if (cJSON_IsNumber(de)) {
+        s_cfg->doc_exp_pct = clamp_u16(de->valueint, 50, 200);
+    }
 
     esp_err_t err = save_locked();
     xSemaphoreGive(s_mux);
@@ -599,6 +611,7 @@ char *app_config_to_json(void)
     cJSON_AddBoolToObject(root, "outbound_only", s_cfg->outbound_only);
     cJSON_AddNumberToObject(root, "admin_timeout_min", s_cfg->admin_timeout_min);
     cJSON_AddNumberToObject(root, "doc_gamma", (double)(s_cfg->doc_gamma_pct ? s_cfg->doc_gamma_pct : 100) / 100.0);
+    cJSON_AddNumberToObject(root, "exp_pct", s_cfg->doc_exp_pct ? s_cfg->doc_exp_pct : 100);
     xSemaphoreGive(s_mux);
 
     char *out = cJSON_PrintUnformatted(root);
@@ -622,4 +635,13 @@ uint16_t app_config_get_btn_window_ms(void)
     uint16_t ms = s_cfg->btn_window_ms ? s_cfg->btn_window_ms : 500;
     xSemaphoreGive(s_mux);
     return ms;
+}
+
+uint16_t app_config_get_exp_pct(void)
+{
+    if (!s_cfg || !s_mux) return 100;
+    xSemaphoreTake(s_mux, portMAX_DELAY);
+    uint16_t pct = s_cfg->doc_exp_pct ? s_cfg->doc_exp_pct : 100;
+    xSemaphoreGive(s_mux);
+    return pct;
 }

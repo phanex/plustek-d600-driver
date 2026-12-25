@@ -63,14 +63,14 @@ void scanner_app_get_status(scanner_app_status_t *out);
 /**
  * Enqueue remote commands from the Web UI / REST API.
  */
-esp_err_t scanner_app_cmd_scan(gl843_scan_mode_t mode, uint32_t max_blocks, bool do_eject,
-                               bool passthrough, bool do_upload);
-esp_err_t scanner_app_cmd_scan_profile(scan_side_t side, uint16_t dpi, scan_color_t color,
-                                       uint32_t max_blocks, bool do_eject, bool passthrough,
-                                       bool do_upload);
-esp_err_t scanner_app_cmd_scan_stream(scan_side_t side, uint16_t dpi, scan_color_t color,
-                                      uint32_t max_blocks, bool do_eject, bool passthrough,
-                                      gl843_scan_mode_t *out_hw_mode);
+esp_err_t scanner_app_cmd_scan_exp(gl843_scan_mode_t mode, uint32_t max_blocks, bool do_eject,
+                                   bool passthrough, bool do_upload, uint16_t exp_pct);
+esp_err_t scanner_app_cmd_scan_profile_exp(scan_side_t side, uint16_t dpi, scan_color_t color,
+                                           uint32_t max_blocks, bool do_eject, bool passthrough,
+                                           bool do_upload, uint16_t exp_pct);
+esp_err_t scanner_app_cmd_scan_stream_exp(scan_side_t side, uint16_t dpi, scan_color_t color,
+                                          uint32_t max_blocks, bool do_eject, bool passthrough,
+                                          uint16_t exp_pct, gl843_scan_mode_t *out_hw_mode);
 esp_err_t scanner_app_cmd_bite(void);
 esp_err_t scanner_app_cmd_eject(uint32_t reverse_steps, bool passthrough);
 esp_err_t scanner_app_cmd_stop(void);

@@ -618,39 +618,129 @@ esp_err_t gl843_wait_button_press(void)
     return ESP_ERR_INVALID_STATE;
 }
 
+static uint16_t clamp_exp_val(uint32_t base, uint16_t pct, uint32_t lperiod)
+{
+    uint32_t cap = (lperiod > 64) ? (lperiod - 16) : 65500U;
+    uint32_t scaled = (base * pct + 50U) / 100U;
+    if (scaled < 32U) scaled = 32U;
+    if (scaled > cap) scaled = cap;
+    return (uint16_t)scaled;
+}
+
 esp_err_t gl843_replay_pre_stream(gl843_scan_mode_t mode)
+{
+    return gl843_replay_pre_stream_exp(mode, 100);
+}
+
+esp_err_t gl843_replay_pre_stream_exp(gl843_scan_mode_t mode, uint16_t exp_pct)
 {
     const gl843_mode_profile_t *prof = gl843_get_mode_profile(mode);
     if (!prof) return ESP_ERR_INVALID_ARG;
+
+    /* Optional linked CIS exposure override (Reg 0x10..0x15), safely clamped < LPERIOD-16 */
+    bool patch_exp = false;
+    uint8_t exp_bytes[6] = {0};
+    if (exp_pct >= 50 && exp_pct <= 200 && exp_pct != 100) {
+        uint8_t regs_raw[6] = {0};
+        uint8_t lp_raw[2] = {0};
+        bool have_exp = false, have_lp = false;
+        for (size_t i = 0; i < prof->step_count; i++) {
+            const gl843_seq_step_t *st = &prof->steps[i];
+            if (st->op == GL843_SEQ_CTRL_OUT && st->wVal == GL843_WVAL_WRITE_REG &&
+                st->arg2 >= 2 && (st->arg2 % 2) == 0) {
+                const uint8_t *p = g_gl843_ctrl_pool + st->arg1;
+                for (size_t k = 0; k + 1 < st->arg2; k += 2) {
+                    uint8_t r = p[k], v = p[k + 1];
+                    if (r >= 0x10 && r <= 0x15) {
+                        regs_raw[r - 0x10] = v;
+                        have_exp = true;
+                    } else if (r == 0x38) {
+                        lp_raw[0] = v;
+                        have_lp = true;
+                    } else if (r == 0x39) {
+                        lp_raw[1] = v;
+                        have_lp = true;
+                    }
+                }
+            }
+        }
+        uint32_t lperiod = ((uint32_t)lp_raw[0] << 8) | lp_raw[1];
+        if (have_exp && have_lp && lperiod > 64) {
+            uint32_t br = ((uint32_t)regs_raw[0] << 8) | regs_raw[1];
+            uint32_t bg = ((uint32_t)regs_raw[2] << 8) | regs_raw[3];
+            uint32_t bb = ((uint32_t)regs_raw[4] << 8) | regs_raw[5];
+            uint16_t nr = clamp_exp_val(br, exp_pct, lperiod);
+            uint16_t ng = clamp_exp_val(bg, exp_pct, lperiod);
+            uint16_t nb = clamp_exp_val(bb, exp_pct, lperiod);
+            exp_bytes[0] = (uint8_t)(nr >> 8); exp_bytes[1] = (uint8_t)(nr & 0xFF);
+            exp_bytes[2] = (uint8_t)(ng >> 8); exp_bytes[3] = (uint8_t)(ng & 0xFF);
+            exp_bytes[4] = (uint8_t)(nb >> 8); exp_bytes[5] = (uint8_t)(nb & 0xFF);
+            patch_exp = true;
+            ESP_LOGI(TAG, "Exposure %u%%: R %" PRIu32 "->%u, G %" PRIu32 "->%u, B %" PRIu32 "->%u (LPERIOD=%" PRIu32 ")",
+                     exp_pct, br, nr, bg, ng, bb, nb, lperiod);
+        }
+    }
 
     ESP_LOGI(TAG, "Replaying exact pre-stream sequence for %s (%u steps)...",
              prof->name, (unsigned)prof->step_count);
 
     uint8_t in_buf[16];
+    uint8_t *patch_buf = patch_exp ? malloc(256) : NULL;
     for (size_t i = 0; i < prof->step_count; i++) {
         const gl843_seq_step_t *st = &prof->steps[i];
         switch (st->op) {
-            case GL843_SEQ_CTRL_OUT:
-                ESP_RETURN_ON_ERROR(
-                    gl843_ctrl_out(st->bReq, st->wVal, st->wIdx,
-                                   g_gl843_ctrl_pool + st->arg1, (uint16_t)st->arg2),
-                    TAG, "pre-stream ctrl_out failed at step %u", (unsigned)i);
+            case GL843_SEQ_CTRL_OUT: {
+                const uint8_t *payload = g_gl843_ctrl_pool + st->arg1;
+                if (patch_exp && patch_buf && st->wVal == GL843_WVAL_WRITE_REG &&
+                    st->arg2 >= 2 && st->arg2 <= 256 && (st->arg2 % 2) == 0) {
+                    bool touched = false;
+                    for (size_t k = 0; k + 1 < st->arg2; k += 2) {
+                        if (payload[k] >= 0x10 && payload[k] <= 0x15) {
+                            touched = true;
+                            break;
+                        }
+                    }
+                    if (touched) {
+                        memcpy(patch_buf, payload, st->arg2);
+                        for (size_t k = 0; k + 1 < st->arg2; k += 2) {
+                            uint8_t r = patch_buf[k];
+                            if (r >= 0x10 && r <= 0x15) {
+                                patch_buf[k + 1] = exp_bytes[r - 0x10];
+                            }
+                        }
+                        payload = patch_buf;
+                    }
+                }
+                esp_err_t cerr = gl843_ctrl_out(st->bReq, st->wVal, st->wIdx, payload, (uint16_t)st->arg2);
+                if (cerr != ESP_OK) {
+                    free(patch_buf);
+                    ESP_LOGE(TAG, "pre-stream ctrl_out failed at step %u", (unsigned)i);
+                    return cerr;
+                }
                 break;
+            }
 
             case GL843_SEQ_CTRL_IN: {
                 size_t got = 0;
                 uint16_t rlen = (st->arg2 > sizeof(in_buf)) ? sizeof(in_buf) : (uint16_t)st->arg2;
-                ESP_RETURN_ON_ERROR(
-                    gl843_ctrl_in(st->bReq, st->wVal, st->wIdx, in_buf, rlen, &got),
-                    TAG, "pre-stream ctrl_in failed at step %u", (unsigned)i);
+                esp_err_t cerr = gl843_ctrl_in(st->bReq, st->wVal, st->wIdx, in_buf, rlen, &got);
+                if (cerr != ESP_OK) {
+                    free(patch_buf);
+                    ESP_LOGE(TAG, "pre-stream ctrl_in failed at step %u", (unsigned)i);
+                    return cerr;
+                }
                 break;
             }
 
-            case GL843_SEQ_BULK_OUT:
-                ESP_RETURN_ON_ERROR(
-                    gl843_bulk_out(st->blob, st->arg2, 5000),
-                    TAG, "pre-stream bulk_out failed at step %u", (unsigned)i);
+            case GL843_SEQ_BULK_OUT: {
+                esp_err_t berr = gl843_bulk_out(st->blob, st->arg2, 5000);
+                if (berr != ESP_OK) {
+                    free(patch_buf);
+                    ESP_LOGE(TAG, "pre-stream bulk_out failed at step %u", (unsigned)i);
+                    return berr;
+                }
                 break;
+            }
 
             case GL843_SEQ_WAIT_REG41: {
                 uint8_t mask = (uint8_t)st->arg1;
@@ -670,6 +760,7 @@ esp_err_t gl843_replay_pre_stream(gl843_scan_mode_t mode)
                     vTaskDelay(pdMS_TO_TICKS(2));
                 }
                 if (!matched) {
+                    free(patch_buf);
                     ESP_LOGE(TAG, "wait_reg41 timeout (mask=0x%02X, last=0x%02X)", mask, val);
                     return ESP_ERR_TIMEOUT;
                 }
@@ -681,6 +772,7 @@ esp_err_t gl843_replay_pre_stream(gl843_scan_mode_t mode)
         }
     }
 
+    free(patch_buf);
     ESP_LOGI(TAG, "Pre-stream sequence complete.");
     return ESP_OK;
 }

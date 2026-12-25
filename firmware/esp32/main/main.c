@@ -53,6 +53,7 @@ typedef struct {
     bool              passthrough;
     bool              do_upload;
     bool              do_stream;
+    uint16_t          exp_pct;
     uint32_t          eject_steps;
 } app_cmd_t;
 
@@ -115,9 +116,9 @@ void scanner_app_get_status(scanner_app_status_t *out)
     xSemaphoreGive(s_st_mux);
 }
 
-esp_err_t scanner_app_cmd_scan_stream(scan_side_t side, uint16_t dpi, scan_color_t color,
-                                      uint32_t max_blocks, bool do_eject, bool passthrough,
-                                      gl843_scan_mode_t *out_hw_mode)
+esp_err_t scanner_app_cmd_scan_stream_exp(scan_side_t side, uint16_t dpi, scan_color_t color,
+                                          uint32_t max_blocks, bool do_eject, bool passthrough,
+                                          uint16_t exp_pct, gl843_scan_mode_t *out_hw_mode)
 {
     gl843_scan_mode_t hw_mode = app_config_resolve_hw_mode(side, dpi, color);
     if (out_hw_mode) *out_hw_mode = hw_mode;
@@ -142,6 +143,7 @@ esp_err_t scanner_app_cmd_scan_stream(scan_side_t side, uint16_t dpi, scan_color
         .passthrough = passthrough,
         .do_upload = false,
         .do_stream = true,
+        .exp_pct = exp_pct,
     };
     if (xQueueSend(s_cmd_queue, &cmd, 0) != pdTRUE) {
         s_active_stream = false;
@@ -153,9 +155,9 @@ esp_err_t scanner_app_cmd_scan_stream(scan_side_t side, uint16_t dpi, scan_color
     return ESP_OK;
 }
 
-esp_err_t scanner_app_cmd_scan_profile(scan_side_t side, uint16_t dpi, scan_color_t color,
-                                       uint32_t max_blocks, bool do_eject, bool passthrough,
-                                       bool do_upload)
+esp_err_t scanner_app_cmd_scan_profile_exp(scan_side_t side, uint16_t dpi, scan_color_t color,
+                                           uint32_t max_blocks, bool do_eject, bool passthrough,
+                                           bool do_upload, uint16_t exp_pct)
 {
     gl843_scan_mode_t hw_mode = app_config_resolve_hw_mode(side, dpi, color);
     xSemaphoreTake(s_st_mux, portMAX_DELAY);
@@ -174,6 +176,7 @@ esp_err_t scanner_app_cmd_scan_profile(scan_side_t side, uint16_t dpi, scan_colo
         .do_eject = do_eject,
         .passthrough = true,
         .do_upload = do_upload,
+        .exp_pct = exp_pct,
     };
     if (xQueueSend(s_cmd_queue, &cmd, 0) != pdTRUE) {
         xSemaphoreGive(s_st_mux);
@@ -184,8 +187,8 @@ esp_err_t scanner_app_cmd_scan_profile(scan_side_t side, uint16_t dpi, scan_colo
     return ESP_OK;
 }
 
-esp_err_t scanner_app_cmd_scan(gl843_scan_mode_t mode, uint32_t max_blocks, bool do_eject,
-                               bool passthrough, bool do_upload)
+esp_err_t scanner_app_cmd_scan_exp(gl843_scan_mode_t mode, uint32_t max_blocks, bool do_eject,
+                                   bool passthrough, bool do_upload, uint16_t exp_pct)
 {
     const gl843_mode_profile_t *prof = gl843_get_mode_profile(mode);
     scan_side_t side = (prof && prof->is_duplex) ? SCAN_SIDE_DUPLEX : SCAN_SIDE_FRONT;
@@ -210,6 +213,7 @@ esp_err_t scanner_app_cmd_scan(gl843_scan_mode_t mode, uint32_t max_blocks, bool
         .do_eject = do_eject,
         .passthrough = true,
         .do_upload = do_upload,
+        .exp_pct = exp_pct,
     };
     if (xQueueSend(s_cmd_queue, &cmd, 0) != pdTRUE) {
         xSemaphoreGive(s_st_mux);
@@ -293,7 +297,7 @@ static bool on_scan_block(uint32_t block_idx, const uint8_t *pix_data, size_t pi
 
 static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_color_t color,
                              uint32_t max_blocks, bool do_eject, bool passthrough,
-                             bool do_upload, bool do_stream)
+                             bool do_upload, bool do_stream, uint16_t exp_pct)
 {
     const gl843_mode_profile_t *prof = gl843_get_mode_profile(mode);
     if (!prof) return;
@@ -328,7 +332,8 @@ static void execute_scan_job(gl843_scan_mode_t mode, scan_side_t side, scan_colo
         uploader_start(mode, side, color);
     }
 
-    esp_err_t rc = gl843_replay_pre_stream(mode);
+    uint16_t eff_exp = (exp_pct >= 50 && exp_pct <= 200) ? exp_pct : app_config_get_exp_pct();
+    esp_err_t rc = gl843_replay_pre_stream_exp(mode, eff_exp);
     uint32_t blocks_read = 0;
     size_t bytes_scanned = 0;
 
@@ -430,7 +435,7 @@ static void serial_cli_task(void *arg)
                 int m = 0, mb = 400, ej = 1;
                 sscanf(line + 5, "%d %d %d", &m, &mb, &ej);
                 if (m >= 0 && m < GL843_MODE_COUNT) {
-                    scanner_app_cmd_scan((gl843_scan_mode_t)m, (uint32_t)mb, ej != 0, false, true);
+                    scanner_app_cmd_scan_exp((gl843_scan_mode_t)m, (uint32_t)mb, ej != 0, false, true, 0);
                 }
             } else if (strncmp(line, "EJECT ", 6) == 0) {
                 uint32_t steps = (uint32_t)strtoul(line + 6, NULL, 10);
@@ -501,7 +506,7 @@ static void handle_button_gesture(btn_gesture_t gest, bool paper_clamped, bool *
             gl843_scan_mode_t bmode = app_config_resolve_hw_mode(
                 rule->side, rule->dpi, rule->color);
             execute_scan_job(bmode, rule->side, rule->color,
-                             3200, cfg->auto_eject, rule->passthrough, cfg->auto_upload, false);
+                             3200, cfg->auto_eject, rule->passthrough, cfg->auto_upload, false, 0);
             uint8_t r41 = 0xFF;
             gl843_poll_status_reg(&r41);
             *prev_paper = ((r41 & GL843_REG41_PAPER_EMPTY) == 0);
@@ -857,7 +862,7 @@ void app_main(void)
                 touch_activity();
                 if (cmd.type == CMD_SCAN) {
                     execute_scan_job(cmd.mode, cmd.side, cmd.color, cmd.max_blocks,
-                                     cmd.do_eject, cmd.passthrough, cmd.do_upload, cmd.do_stream);
+                                     cmd.do_eject, cmd.passthrough, cmd.do_upload, cmd.do_stream, cmd.exp_pct);
                     gl843_poll_status_reg(&r41);
                     prev_paper = ((r41 & GL843_REG41_PAPER_EMPTY) == 0);
                     set_ready_state(prev_paper);

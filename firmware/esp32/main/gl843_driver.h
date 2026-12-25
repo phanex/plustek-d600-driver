@@ -97,6 +97,7 @@ bool      gl843_pop_int_event(uint8_t *out_ev);
  * Replay exact pre-stream configuration sequence for the selected scan mode.
  */
 esp_err_t gl843_replay_pre_stream(gl843_scan_mode_t mode);
+esp_err_t gl843_replay_pre_stream_exp(gl843_scan_mode_t mode, uint16_t exp_pct);
 
 typedef enum {
     GL843_EJECT_NONE = 0,

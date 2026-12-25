@@ -67,9 +67,9 @@ static const char COMMON_CSS[] =
 "input,select{width:100%;height:36px;background:#2a2c2e;color:var(--tx);border:1px solid var(--bd);border-radius:4px;padding:0 9px;font:inherit;}"
 "input[type=file]{padding:6px 9px;}"
 ".chk{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;}.chk input{width:auto;height:auto;}"
-".rng{display:flex;align-items:center;gap:6px;margin-left:auto;font-size:.8125rem;color:var(--mut);}"
-".rng input[type=range]{width:92px;height:20px;padding:0;background:transparent;border:0;}"
-".rng span{min-width:2.3em;text-align:right;color:var(--tx);font-variant-numeric:tabular-nums;}"
+".rng{display:flex;align-items:center;gap:8px;font-size:.8125rem;color:var(--mut);}"
+".rng input[type=range]{flex:1;height:20px;padding:0;background:transparent;border:0;}"
+".rng span{min-width:3.2em;text-align:right;color:var(--tx);font-variant-numeric:tabular-nums;}"
 ".sub{font-size:.8125rem;color:var(--mut);}"
 ".note{font-size:.85rem;color:var(--ok);}.note:empty{display:none;}.note.bad{color:var(--err);}"
 ".pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;}"
@@ -106,11 +106,29 @@ static const char SCAN_HTML_BODY[] =
 "</style></head><body><div class='app'>"
 "<div class='hdr'><h1>Plustek D600</h1><span class='sub' id='sub'>Connecting…</span>"
 "<div class='hdr-r'><span class='pill' id='pill'>…</span>"
+"<button class='btn sec icon' id='bmix' onclick='toggleMixer()' title='Exposure &amp; midtone' aria-label='Exposure &amp; midtone'>"
+"<svg viewBox='0 0 24 24' width='15' height='15' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>"
+"<line x1='4' y1='21' x2='4' y2='14'/><line x1='4' y1='10' x2='4' y2='3'/>"
+"<line x1='12' y1='21' x2='12' y2='12'/><line x1='12' y1='8' x2='12' y2='3'/>"
+"<line x1='20' y1='21' x2='20' y2='16'/><line x1='20' y1='12' x2='20' y2='3'/>"
+"<line x1='1' y1='14' x2='7' y2='14'/><line x1='9' y1='8' x2='15' y2='8'/><line x1='17' y1='16' x2='23' y2='16'/>"
+"</svg></button>"
 "<a class='btn sec icon' href='/config' title='Settings' aria-label='Settings'>"
 "<svg viewBox='0 0 24 24' width='15' height='15' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>"
 "<circle cx='12' cy='12' r='3'/>"
 "<path d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.41 1.1H21a2 2 0 1 1 0 4h-.09c-.64.08-1.15.5-1.51 1.1z'/>"
 "</svg></a></div></div>"
+
+"<div class='card' id='mixer' style='display:none'>"
+"<div class='row2'>"
+"<label class='rng' title='Hardware CIS exposure (50–120%, applies on next scan; clamped below LPERIOD)'>Exposure <input type='range' id='opt_exp' min='50' max='120' step='1' value='100' oninput='onExp()'><span id='opt_eval'>100%</span></label>"
+"<label class='rng' title='Photoshop-style midtone (1.00 = linear, >1 lighter; live preview + sidecar)'>Midtone <input type='range' id='opt_gamma' min='0.60' max='1.80' step='0.05' value='1.00' oninput='onGamma()'><span id='opt_gval'>1.00</span></label>"
+"</div>"
+"<div class='actions'>"
+"<button class='btn sec sm' onclick='resetMix()'>Reset</button>"
+"<button class='btn pri sm' onclick='saveMix()'>Save as default</button>"
+"<span class='note' id='m_mix'></span>"
+"</div></div>"
 
 "<div class='card'>"
 "<div class='row3'>"
@@ -130,7 +148,6 @@ static const char SCAN_HTML_BODY[] =
 "<label class='chk'><input type='checkbox' id='opt_crop' checked onchange='renderAll()'> Auto-crop</label>"
 "<label class='chk'><input type='checkbox' id='opt_deskew' checked onchange='renderAll()'> Auto-deskew</label>"
 "<label class='chk'><input type='checkbox' id='opt_enh' checked onchange='onEnhToggle()'> Auto-levels</label>"
-"<label class='rng' title='Photoshop-style midtone (1.00 = linear, >1 lighter)'>Midtone <input type='range' id='opt_gamma' min='0.60' max='1.80' step='0.05' value='1.00' oninput='onGamma()'><span id='opt_gval'>1.00</span></label>"
 "</div>"
 
 "<div class='actions'>"
@@ -318,9 +335,16 @@ static const char SCAN_HTML_BODY[] =
 "info.title=tips.join('\\n');}}"
 
 "function renderAll(){pages.forEach((_,i)=>renderPage(i));}"
+"function toggleMixer(){const m=document.getElementById('mixer');m.style.display=m.style.display==='none'?'grid':'none';}"
+"function onExp(){document.getElementById('opt_eval').textContent=(parseInt(document.getElementById('opt_exp').value,10)||100)+'%';}"
 "function onGamma(){document.getElementById('opt_gval').textContent=(parseFloat(document.getElementById('opt_gamma').value)||1.0).toFixed(2);renderAll();}"
 "function onEnhToggle(){document.getElementById('opt_gamma').disabled=!document.getElementById('opt_enh').checked;renderAll();}"
-"(async()=>{try{const c=await(await fetch('/api/config')).json();const g=(c.doc_gamma||1.0);"
+"function resetMix(){document.getElementById('opt_exp').value=100;document.getElementById('opt_gamma').value='1.00';onExp();onGamma();setMsg('m_mix','Reset (unsaved)');}"
+"async function saveMix(){const b={exp_pct:parseInt(document.getElementById('opt_exp').value,10)||100,doc_gamma:parseFloat(document.getElementById('opt_gamma').value)||1.0};"
+"const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});"
+"setMsg('m_mix',r.ok?'Saved as default':'Save failed',!r.ok);}"
+"(async()=>{try{const c=await(await fetch('/api/config')).json();const g=(c.doc_gamma||1.0),e=(c.exp_pct||100);"
+"document.getElementById('opt_exp').value=e;document.getElementById('opt_eval').textContent=e+'%';"
 "document.getElementById('opt_gamma').value=g.toFixed(2);document.getElementById('opt_gval').textContent=g.toFixed(2);}catch(e){}})();"
 "function rotPage(i){pages[i].rot=(pages[i].rot+90)%360;renderPage(i);}"
 "function setFmt(i,v){pages[i].fmt=v;document.querySelectorAll('[data-fmt=\"'+i+'\"]').forEach(el=>{el.value=v;});}"
@@ -356,7 +380,7 @@ static const char SCAN_HTML_BODY[] =
 "scanAbort=new AbortController();"
 "try{"
 "const res=await fetch('/api/scan_stream',{method:'POST',headers:{'Content-Type':'application/json'},signal:scanAbort.signal,"
-"body:JSON.stringify({side:sel.side,dpi:sel.dpi,color:sel.color,eject:true,passthrough:true})});"
+"body:JSON.stringify({side:sel.side,dpi:sel.dpi,color:sel.color,eject:true,passthrough:true,exp_pct:parseInt(document.getElementById('opt_exp').value,10)||100})});"
 "if(!res.ok){const txt=await res.text();throw new Error(txt||('HTTP '+res.status));}"
 "const modeId=Number(res.headers.get('X-D600-Mode-Id')||0);"
 "const reader=res.body.getReader();const chunks=[];let total=0;"
@@ -373,7 +397,7 @@ static const char SCAN_HTML_BODY[] =
 "async function scanToServer(){"
 "setMsg('msg','Scanning to server…');"
 "const r=await fetch('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},"
-"body:JSON.stringify({side:sel.side,dpi:sel.dpi,color:sel.color,eject:true,passthrough:true,upload:true})});"
+"body:JSON.stringify({side:sel.side,dpi:sel.dpi,color:sel.color,eject:true,passthrough:true,upload:true,exp_pct:parseInt(document.getElementById('opt_exp').value,10)||100})});"
 "const d=await r.json();setMsg('msg',r.ok?'':(d.error||'Scanner is busy'),!r.ok);refresh();}"
 
 "async function doEject(){await fetch('/api/eject',{method:'POST',headers:{'Content-Type':'application/json'},body:'{\"passthrough\":true}'});setMsg('msg','');}"
@@ -415,8 +439,9 @@ static const char CONFIG_HTML_BODY[] =
 "<label class='chk'><input type='checkbox' id='auto_upload'> Upload automatically after a button scan</label>"
 "<label class='chk'><input type='checkbox' id='auto_eject'> Eject paper after scanning</label>"
 "</div>"
-"<div class='row2'><div><label class='lbl'>Document midtone / gamma (0.50–2.00, 1.00 = linear)</label><input type='number' id='doc_gamma' min='0.50' max='2.00' step='0.05'></div>"
-"<div></div></div>"
+"<div class='row2'><div><label class='lbl'>Exposure % (50–200, 100 = default)</label><input type='number' id='exp_pct' min='50' max='200' step='1'></div>"
+"<div><label class='lbl'>Document midtone / gamma (0.50–2.00, 1.00 = linear)</label><input type='number' id='doc_gamma' min='0.50' max='2.00' step='0.05'></div></div>"
+"<div class='actions'><button class='btn sec sm' onclick='resetTone()'>Reset exposure &amp; midtone</button></div>"
 "</div>"
 "<div class='card'><h2 class='sec-h'>Button</h2>"
 "<div class='row3'>"
@@ -487,6 +512,7 @@ static const char CONFIG_HTML_BODY[] =
 "document.getElementById('idle_remind_min').value=c.idle_remind_min??15;"
 "document.getElementById('admin_timeout_min').value=c.admin_timeout_min||10;"
 "document.getElementById('doc_gamma').value=(c.doc_gamma??1.0).toFixed(2);"
+"document.getElementById('exp_pct').value=c.exp_pct||100;"
 "sr('b1',c.btn_single);sr('b2',c.btn_double);sr('b3',c.btn_triple);"
 "const s=await(await fetch('/api/status')).json();"
 "const host=(s.hostname||'d600-scanner')+'.local';"
@@ -497,10 +523,13 @@ static const char CONFIG_HTML_BODY[] =
 "auto_upload:document.getElementById('auto_upload').checked,auto_eject:document.getElementById('auto_eject').checked,"
 "outbound_only:document.getElementById('outbound_only').checked,"
 "btn_window_ms:+document.getElementById('btn_window_ms').value,idle_remind_min:+document.getElementById('idle_remind_min').value,"
-"admin_timeout_min:+document.getElementById('admin_timeout_min').value,doc_gamma:parseFloat(document.getElementById('doc_gamma').value)||1.0,default_passthrough:true,"
+"admin_timeout_min:+document.getElementById('admin_timeout_min').value,doc_gamma:parseFloat(document.getElementById('doc_gamma').value)||1.0,exp_pct:parseInt(document.getElementById('exp_pct').value,10)||100,default_passthrough:true,"
 "btn_single:gr('b1'),btn_double:gr('b2'),btn_triple:gr('b3')};"
 "const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});"
 "sm('m_cfg',r.ok?'Settings saved':'Could not save settings',!r.ok);if(r.ok)load();}"
+"async function resetTone(){document.getElementById('exp_pct').value=100;document.getElementById('doc_gamma').value='1.00';"
+"const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({exp_pct:100,doc_gamma:1.0})});"
+"sm('m_cfg',r.ok?'Exposure & midtone reset to defaults':'Reset failed',!r.ok);}"
 "async function testConn(){sm('m_cfg','Testing…');const r=await fetch('/api/test_connection',{method:'POST'});const d=await r.json();sm('m_cfg',d.msg||('HTTP '+d.http_status),!d.ok);}"
 "async function resetCfg(){if(!confirm('Reset all settings? Wi-Fi and token will be erased.'))return;const r=await fetch('/api/config/reset',{method:'POST'});sm('m_cfg',r.ok?'Settings reset':'Reset failed',!r.ok);if(r.ok)load();}"
 "function doOta(){const f=document.getElementById('ota_file').files[0];if(!f){sm('m_ota','Select a .bin file first',true);return;}"
@@ -702,7 +731,8 @@ static esp_err_t handle_test_connection(httpd_req_t *req)
 static void parse_scan_params(httpd_req_t *req, scan_side_t *side, uint16_t *dpi,
                               scan_color_t *color, uint32_t *max_blocks,
                               bool *do_eject, bool *passthrough, bool *do_upload,
-                              bool *has_raw_mode, gl843_scan_mode_t *raw_mode)
+                              bool *has_raw_mode, gl843_scan_mode_t *raw_mode,
+                              uint16_t *exp_pct)
 {
     if (req->content_len <= 0) return;
     touch_http();
@@ -740,6 +770,8 @@ static void parse_scan_params(httpd_req_t *req, scan_side_t *side, uint16_t *dpi
     if (passthrough && cJSON_IsBool(pt)) *passthrough = cJSON_IsTrue(pt);
     cJSON *up = cJSON_GetObjectItemCaseSensitive(root, "upload");
     if (do_upload && cJSON_IsBool(up)) *do_upload = cJSON_IsTrue(up);
+    cJSON *ep = cJSON_GetObjectItemCaseSensitive(root, "exp_pct");
+    if (exp_pct && cJSON_IsNumber(ep) && ep->valueint >= 50 && ep->valueint <= 200) *exp_pct = (uint16_t)ep->valueint;
     cJSON_Delete(root);
 }
 
@@ -754,15 +786,16 @@ static esp_err_t handle_cmd_scan(httpd_req_t *req)
     free(cfg);
     bool passthrough = true;
     uint32_t max_blocks = 3200;
+    uint16_t exp_pct = 0;
     bool has_raw_mode = false;
     gl843_scan_mode_t raw_mode = GL843_MODE_SIMPLEX_300_COLOR;
 
     parse_scan_params(req, &side, &dpi, &color, &max_blocks, &do_eject, &passthrough, &do_upload,
-                      &has_raw_mode, &raw_mode);
+                      &has_raw_mode, &raw_mode, &exp_pct);
 
     esp_err_t rc = has_raw_mode
-        ? scanner_app_cmd_scan(raw_mode, max_blocks, do_eject, passthrough, do_upload)
-        : scanner_app_cmd_scan_profile(side, dpi, color, max_blocks, do_eject, passthrough, do_upload);
+        ? scanner_app_cmd_scan_exp(raw_mode, max_blocks, do_eject, passthrough, do_upload, exp_pct)
+        : scanner_app_cmd_scan_profile_exp(side, dpi, color, max_blocks, do_eject, passthrough, do_upload, exp_pct);
     if (rc != ESP_OK) {
         return send_json_str(req, "{\"error\":\"scanner busy or disconnected\"}", 409);
     }
@@ -780,11 +813,12 @@ static esp_err_t handle_scan_stream(httpd_req_t *req)
     free(cfg);
     bool passthrough = true;
     uint32_t max_blocks = 3200;
+    uint16_t exp_pct = 0;
 
-    parse_scan_params(req, &side, &dpi, &color, &max_blocks, &do_eject, &passthrough, NULL, NULL, NULL);
+    parse_scan_params(req, &side, &dpi, &color, &max_blocks, &do_eject, &passthrough, NULL, NULL, NULL, &exp_pct);
 
     gl843_scan_mode_t hw_mode = GL843_MODE_SIMPLEX_300_COLOR;
-    esp_err_t rc = scanner_app_cmd_scan_stream(side, dpi, color, max_blocks, do_eject, passthrough, &hw_mode);
+    esp_err_t rc = scanner_app_cmd_scan_stream_exp(side, dpi, color, max_blocks, do_eject, passthrough, exp_pct, &hw_mode);
     if (rc != ESP_OK) {
         return send_json_str(req, "{\"error\":\"scanner busy or disconnected\"}", 409);
     }
