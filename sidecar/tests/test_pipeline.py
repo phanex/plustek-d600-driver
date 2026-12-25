@@ -30,20 +30,35 @@ from sidecar.pipeline import (  # noqa: E402
 def test_auto_crop_removes_black_transport_borders():
     canvas = np.zeros((600, 800, 3), dtype=np.uint8)
     canvas[100:500, 150:650] = (230, 230, 230)
-    cropped = auto_crop(canvas, pad=6)
+    cropped = auto_crop(canvas, trim=2)
     h, w = cropped.shape[:2]
-    assert 395 <= h <= 420
-    assert 495 <= w <= 520
+    assert 394 <= h <= 400
+    assert 494 <= w <= 500
 
 
 def test_deskew_straightens_tilted_card():
-    canvas = np.zeros((500, 700, 3), dtype=np.uint8)
-    rect = ((350, 250), (360, 220), 4.0)
-    box = np.int32(cv2.boxPoints(rect))
-    cv2.fillPoly(canvas, [box], (240, 240, 240))
-    fixed, angle = deskew(canvas, max_angle=8.0)
-    assert abs(abs(angle) - 4.0) < 1.0
-    assert fixed.shape == canvas.shape
+    for tilt in (4.0, -4.0):
+        canvas = np.zeros((500, 700, 3), dtype=np.uint8)
+        rect = ((350, 250), (360, 220), tilt)
+        box = np.int32(cv2.boxPoints(rect))
+        cv2.fillPoly(canvas, [box], (240, 240, 240))
+        fixed, angle = deskew(canvas, max_angle=10.0, border_black=True)
+        assert abs(angle) > 2.5, f"tilt={tilt}, detected={angle}"
+        cropped = auto_crop(fixed)
+        # Straightened rectangle should closely match 360x220 (+/- small margin)
+        h, w = cropped.shape[:2]
+        assert 205 <= h <= 235 and 345 <= w <= 375, f"tilt={tilt}, angle={angle}, cropped={(h, w)}"
+
+
+def test_docG_faint_long_receipt_adaptive_levels():
+    # 95% bright gray-yellowed thermal paper with thin faint dark ink
+    img = np.full((1800, 600), 192, dtype=np.uint8)
+    for y in range(120, 1680, 110):
+        cv2.putText(img, "SUMME 12,34 EUR", (60, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, 68, 2)
+    out = enhance_doc_gray(img, dpi=300)
+    assert out.ndim == 2
+    assert float(np.median(out)) == 255.0
+    assert int(out.min()) < 40
 
 
 def test_docG_whitens_uneven_and_red_receipt():

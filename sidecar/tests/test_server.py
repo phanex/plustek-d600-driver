@@ -1,12 +1,15 @@
-"""Integration tests for FastAPI sidecar receiver, async worker, TTL purge, and reprocess."""
+"""Integration tests for zero-retention FastAPI sidecar receiver."""
 
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 from pathlib import Path
 
+import cv2
+import numpy as np
 from fastapi.testclient import TestClient
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -14,34 +17,46 @@ if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
 from driver import d600_image  # noqa: E402
-from sidecar.reprocess import reprocess_directory  # noqa: E402
-from sidecar.server import SidecarConfig, create_app, purge_expired_raw  # noqa: E402
+from sidecar.server import SidecarConfig, create_app  # noqa: E402
 
 
-def _make_gray_bin(blocks: int = 4) -> bytes:
-    blk = bytearray(d600_image.BLOCK_SIZE_GRAY_SIMPLEX)
-    blk[: 8 * d600_image.LINE_SIZE_GRAY_SIMPLEX] = b"\xd8" * (8 * d600_image.LINE_SIZE_GRAY_SIMPLEX)
-    return bytes(blk) * blocks
+def _make_gray_receipt_bin(w: int = 1240, h: int = 1600, angle: float = 3.0) -> bytes:
+    img = np.zeros((h, w), dtype=np.uint8)
+    cv2.rectangle(img, (340, 140), (900, 1460), 215, -1)
+    for y in range(260, 1340, 80):
+        cv2.rectangle(img, (390, y), (850, y + 18), 45, -1)
+    mat = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
+    tilted = cv2.warpAffine(img, mat, (w, h), borderValue=0)
+    # Mirror horizontally so decoder mirror restores orientation
+    raw_lines = cv2.flip(tilted, 1)[: (h // 8) * 8]
+    blk_payload = w * 8
+    out = bytearray()
+    for off in range(0, raw_lines.shape[0], 8):
+        out.extend(raw_lines[off : off + 8].tobytes())
+        out.extend(b"\x00" * (d600_image.BLOCK_SIZE_GRAY_SIMPLEX - blk_payload))
+    return bytes(out)
 
 
-def test_upload_auth_and_async_pdf_generation(tmp_path: Path):
+def _pdf_mediaboxes(pdf: bytes) -> list[tuple[float, ...]]:
+    return [tuple(float(x) for x in b.split()) for b in re.findall(rb"/MediaBox\s*\[([\d. ]+)\]", pdf)]
+
+
+def test_upload_auth_empty_and_atomic_zero_retention(tmp_path: Path):
     cfg = SidecarConfig(
         consume_dir=tmp_path / "consume",
-        data_dir=tmp_path / "data",
         auth_header="Authorization",
         auth_token="Bearer secret-token",
         default_profile="auto",
-        debug=True,
-        raw_ttl_days=14,
     )
     app = create_app(cfg)
-    raw = _make_gray_bin()
+    raw = _make_gray_receipt_bin()
 
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
+        assert client.get("/upload").status_code == 200
 
-        r_unauth = client.post("/upload", content=raw)
-        assert r_unauth.status_code == 401
+        assert client.post("/upload", content=raw).status_code == 401
+        assert client.post("/upload", content=b"", headers={"Authorization": "Bearer secret-token"}).status_code == 400
 
         r_ok = client.post(
             "/upload",
@@ -57,46 +72,22 @@ def test_upload_auth_and_async_pdf_generation(tmp_path: Path):
         assert r_ok.status_code == 200
         job_id = r_ok.json()["job_id"]
 
-        # Wait briefly for async worker
         pdf_path = cfg.consume_dir / f"{job_id}.pdf"
-        for _ in range(40):
+        for _ in range(100):
             if pdf_path.exists():
                 break
             time.sleep(0.05)
 
         assert pdf_path.exists()
-        assert pdf_path.read_bytes().startswith(b"%PDF-")
-        assert (cfg.raw_dir / f"{job_id}.bin").exists()
-        assert (cfg.raw_dir / f"{job_id}.meta.json").exists()
-        assert (cfg.debug_dir / job_id / "front_01_raw.png").exists()
+        pdf_bytes = pdf_path.read_bytes()
+        assert pdf_bytes.startswith(b"%PDF-")
 
-    # Reprocess archived .bin with explicit profile
-    reproc = reprocess_directory(cfg.raw_dir, tmp_path / "reproc", profile="docG")
-    assert len(reproc) == 1
-    assert reproc[0].read_bytes().startswith(b"%PDF-")
+        # Cropped receipt width ~560 px @ 300 DPI = 134 pt (full frame would be 297.6 pt)
+        boxes = _pdf_mediaboxes(pdf_bytes)
+        assert len(boxes) == 1
+        w_pt = boxes[0][2] - boxes[0][0]
+        assert 115 < w_pt < 165, f"unexpected cropped width {w_pt} pt"
 
-
-def test_purge_expired_raw_respects_ttl(tmp_path: Path):
-    cfg = SidecarConfig(
-        consume_dir=tmp_path / "consume",
-        data_dir=tmp_path / "data",
-        auth_header="Authorization",
-        auth_token="",
-        default_profile="auto",
-        debug=True,
-        raw_ttl_days=7,
-    )
-    cfg.raw_dir.mkdir(parents=True, exist_ok=True)
-    old_file = cfg.raw_dir / "old.bin"
-    new_file = cfg.raw_dir / "new.bin"
-    old_file.write_bytes(b"123")
-    new_file.write_bytes(b"456")
-
-    now = time.time()
-    os.utime(old_file, (now - 8 * 86400, now - 8 * 86400))
-    os.utime(new_file, (now - 1 * 86400, now - 1 * 86400))
-
-    removed = purge_expired_raw(cfg, now_ts=now)
-    assert removed == 1
-    assert not old_file.exists()
-    assert new_file.exists()
+        # Zero leftover temp or raw files anywhere
+        assert [p.name for p in cfg.consume_dir.iterdir()] == [f"{job_id}.pdf"]
+        assert [p.name for p in tmp_path.iterdir()] == ["consume"]

@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+.pytest_cache
+conductor
+docs
+firmware
+out
+scans
+sidecar/.venv
+sidecar/tests
+sidecar/Dockerfile
+sidecar/docker-compose.yml
+**/__pycache__
+**/*.pyc
+*.md

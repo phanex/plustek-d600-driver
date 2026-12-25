@@ -1,0 +1,20 @@
+# Snippet for the Paperless-ngx docker-compose.yml (same stack, same ./consume mount, same Caddy `web` network).
+# Build image on the server from repo root:
+#   docker build -f sidecar/Dockerfile -t d600-sidecar:latest .
+services:
+  d600-sidecar:
+    image: d600-sidecar:latest
+    container_name: d600-sidecar
+    restart: unless-stopped
+    user: "${USERMAP_UID:-1001}:${USERMAP_GID:-1001}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      D600_AUTH_HEADER: "Authorization"
+      D600_AUTH_TOKEN: "${D600_AUTH_TOKEN}"
+      D600_DEFAULT_PROFILE: "auto"   # auto | docG | docC | photo
+    volumes:
+      - ./consume:/consume
+    networks:
+      - web

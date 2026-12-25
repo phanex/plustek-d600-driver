@@ -22,9 +22,9 @@ def encode_page_bytes(img: np.ndarray, profile: str) -> bytes:
     pil_img = Image.fromarray(img[:, :, ::-1], mode="RGB")
     buf = io.BytesIO()
     if profile == "docC":
-        pil_img.save(buf, format="JPEG", quality=88, subsampling=0, optimize=True)
+        pil_img.save(buf, format="JPEG", quality=92, subsampling=0, optimize=True)
     elif profile == "photo":
-        pil_img.save(buf, format="JPEG", quality=90, subsampling=0, optimize=True)
+        pil_img.save(buf, format="JPEG", quality=92, subsampling=0, optimize=True)
     else:
         pil_img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
