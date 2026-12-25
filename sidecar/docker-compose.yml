@@ -1,0 +1,34 @@
+# Portainer: Stacks -> Add stack -> paste this file, set the two volume
+# paths and D600_AUTH_TOKEN, deploy. Build context must be the repo root,
+# so in Portainer use "Repository" build or build the image beforehand:
+#   docker build -f sidecar/Dockerfile -t d600-sidecar .
+# and replace the build: block with image: d600-sidecar.
+services:
+  d600-sidecar:
+    build:
+      context: ..
+      dockerfile: sidecar/Dockerfile
+    image: d600-sidecar:latest
+    container_name: d600-sidecar
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # Must match the scanner config: auth header name + token.
+      D600_AUTH_HEADER: "Authorization"
+      D600_AUTH_TOKEN: "Bearer change-me"
+      D600_DEFAULT_PROFILE: "auto"   # auto | docG | docC | photo
+      D600_RAW_TTL_DAYS: "14"        # keep raw .bin this long (0 = delete after PDF)
+      D600_DEBUG: "false"
+    volumes:
+      # Paperless consume directory (PDFs land here atomically).
+      - /path/to/paperless/consume:/consume
+      # Raw scans + job state; unfinished jobs resume after restart.
+      - d600-sidecar-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  d600-sidecar-data:

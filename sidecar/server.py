@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import time
+import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,8 +44,8 @@ class SidecarConfig:
     @classmethod
     def from_env(cls) -> "SidecarConfig":
         return cls(
-            consume_dir=Path(os.environ.get("D600_CONSUME_DIR", "out/consume")),
-            data_dir=Path(os.environ.get("D600_DATA_DIR", "out/data")),
+            consume_dir=Path(os.environ.get("D600_CONSUME_DIR", "/consume")),
+            data_dir=Path(os.environ.get("D600_DATA_DIR", "/data")),
             auth_header=os.environ.get("D600_AUTH_HEADER", "Authorization").strip() or "Authorization",
             auth_token=os.environ.get("D600_AUTH_TOKEN", ""),
             default_profile=os.environ.get("D600_DEFAULT_PROFILE", "auto").strip() or "auto",
@@ -95,7 +96,7 @@ def process_job_sync(job_id: str, bin_path: Path, meta_path: Path, cfg: SidecarC
     pdf_bytes, used_profiles = convert_bin_to_pdf(raw_bytes, meta, opts, debug_dir=dbg)
 
     cfg.consume_dir.mkdir(parents=True, exist_ok=True)
-    tmp_pdf = cfg.data_dir / f".{job_id}.pdf.tmp"
+    tmp_pdf = cfg.consume_dir / f".{job_id}.pdf.tmp"
     final_pdf = cfg.consume_dir / f"{job_id}.pdf"
     tmp_pdf.write_bytes(pdf_bytes)
     os.replace(tmp_pdf, final_pdf)
@@ -106,6 +107,19 @@ def process_job_sync(job_id: str, bin_path: Path, meta_path: Path, cfg: SidecarC
         bin_path.unlink(missing_ok=True)
         meta_path.unlink(missing_ok=True)
     return final_pdf
+
+
+def find_unfinished_jobs(cfg: SidecarConfig) -> list[tuple[str, Path, Path]]:
+    """Raw scans on disk whose PDF never reached consume (restart/crash recovery)."""
+    jobs = []
+    if not cfg.raw_dir.exists():
+        return jobs
+    for bin_path in sorted(cfg.raw_dir.glob("*.bin")):
+        job_id = bin_path.stem
+        meta_path = cfg.raw_dir / f"{job_id}.meta.json"
+        if meta_path.exists() and not (cfg.consume_dir / f"{job_id}.pdf").exists():
+            jobs.append((job_id, bin_path, meta_path))
+    return jobs
 
 
 def create_app(cfg: Optional[SidecarConfig] = None) -> FastAPI:
@@ -131,6 +145,9 @@ def create_app(cfg: Optional[SidecarConfig] = None) -> FastAPI:
             cfg.debug_dir.mkdir(parents=True, exist_ok=True)
         purge_expired_raw(cfg)
         task = asyncio.create_task(worker_loop())
+        for job in find_unfinished_jobs(cfg):
+            log.info("Recovering unfinished job %s", job[0])
+            await job_queue.put(job)
         app.state.cfg = cfg
         app.state.queue = job_queue
         try:
@@ -163,7 +180,7 @@ def create_app(cfg: Optional[SidecarConfig] = None) -> FastAPI:
 
         ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
         mode_id = request.headers.get("X-D600-Mode-Id", "0").strip()
-        job_id = f"d600_{ts}_m{mode_id}"
+        job_id = f"d600_{ts}_m{mode_id}_{uuid.uuid4().hex[:6]}"
 
         cfg.raw_dir.mkdir(parents=True, exist_ok=True)
         bin_path = cfg.raw_dir / f"{job_id}.bin"
