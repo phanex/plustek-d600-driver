@@ -13,11 +13,11 @@
 - [ ] Task 1.2: Verify the exact same edge-fit logic translates cleanly to `sidecar/pipeline.py` (portable reference).
 
 ## Phase 2: Update `web_server.c` UI
-- [ ] Task 2.1: Remove `Send processed image(s) to API` card, `Manual crop (%)`, `Reset Crop`, `Paper white`, and 3 rotate buttons.
-- [ ] Task 2.2: Remove deceptive `.cwrap` dark background/padding (`padding: 0; background: transparent; border: 0;`), keeping `align-items: flex-start`.
-- [ ] Task 2.3: Add unified `[↻ 90°] [JPEG 92% | PNG] [Save]` bar at **both top and bottom** of each page card, plus the verified Phase 1 JS pipeline (`edge-fit` deskew → rotate on `#000` → 3-pass `auto_crop` → adaptive histogram `Auto-levels`).
-- [ ] Task 2.4: Optionally review/merge visual layout variants proposed by Muse on GitHub (must preserve JS functional contract and `/api/ota` index `0` + `_Static_assert`).
-- [ ] Task 2.5: Syntax-check extracted JS with `node --check` and visually test the rendered HTML locally.
+- [x] Task 2.1: Remove `Send processed image(s) to API` card, `Manual crop (%)`, `Reset Crop`, `Paper white`, and 3 rotate buttons (`firmware/esp32/main/web_server.c`).
+- [x] Task 2.2: Remove deceptive `.cwrap` dark background/padding (`padding: 0; background: transparent; border: 0;`), keeping `align-items: flex-start`.
+- [x] Task 2.3: Add unified `[↻ 90°] [JPEG 92% | PNG] [Save]` bar at **both top and bottom** of each page card, plus the verified Phase 1 JS pipeline (`edge-fit` deskew → rotate on `#000` → 3-pass `auto_crop` → adaptive histogram `Auto-levels`). Also aligned `/config` `btn_window_ms` `min='200'`, added HTTP status check in `doOta()`, and reloaded `/config` form after `resetCfg()`.
+- [x] Task 2.4: Merged Muse **Variant B (neutral graphite dark theme)** layout, grouped `/config` sections (`Network`, `Server upload`, `Button`, `Advanced` + separated `Factory reset`, `Firmware`), and UX copy from `origin/exp/webui-variants-muse` (`fe85d6d`), keeping the new JS pipeline, `/config` fixes, and `/api/ota` index `0` + `_Static_assert`.
+- [~] Task 2.5: Syntax-check extracted JS with `node --check` and visually test the rendered HTML locally (`node --check` passed on both `/` and `/config` scripts; DOM id cross-check + synthetic skew/crop unit tests passed; `/api/ota` index `0` + `_Static_assert` verified).
 
 ## Phase 3: Single CI Build, OTA & Merge
 - [ ] Task 3.1: One clean CI build (preserving `/api/ota` at index `0` + `_Static_assert`), OTA-flash, verify live scan on real receipt, record `[CI: <run-id> OK]`, delete `scratch/test_deskew.html`, merge `exp/fs-bufferfull-pre-scan-regs` → `master`, and close track.
