@@ -25,8 +25,26 @@ static volatile int64_t s_flash_until_us = 0;
 static volatile uint8_t s_flash_r = 0;
 static volatile uint8_t s_flash_g = 255;
 static volatile uint8_t s_flash_b = 0;
-static volatile uint8_t s_blink_count = 0;
-static volatile int64_t s_blink_start_us = 0;
+
+/* Generic one-shot blink overlay (takes priority over steady state and single flash) */
+static volatile uint8_t s_ev_count = 0;
+static volatile uint8_t s_ev_r = 255;
+static volatile uint8_t s_ev_g = 255;
+static volatile uint8_t s_ev_b = 255;
+static volatile int64_t s_ev_period_ms = 180;
+static volatile int64_t s_ev_start_us = 0;
+
+static void start_event_blink(uint8_t r, uint8_t g, uint8_t b, uint8_t count, int64_t period_ms)
+{
+    if (count == 0) return;
+    if (count > 5) count = 5;
+    s_ev_r = r;
+    s_ev_g = g;
+    s_ev_b = b;
+    s_ev_period_ms = (period_ms >= 80) ? period_ms : 80;
+    s_ev_start_us = esp_timer_get_time();
+    s_ev_count = count;
+}
 
 #if CONFIG_D600_LED_ENABLE && CONFIG_D600_LED_WS2812
 static rmt_channel_handle_t s_rmt_chan = NULL;
@@ -87,19 +105,20 @@ static void status_led_task(void *arg)
         int64_t now_us = esp_timer_get_time();
         uint8_t r = 0, g = 0, b = 0;
 
-        uint8_t bc = s_blink_count;
-        if (bc > 0) {
-            int64_t elapsed_ms = (now_us - s_blink_start_us) / 1000LL;
-            int64_t total_ms = (int64_t)bc * 180LL;
+        uint8_t ec = s_ev_count;
+        if (ec > 0) {
+            int64_t per = s_ev_period_ms;
+            int64_t elapsed_ms = (now_us - s_ev_start_us) / 1000LL;
+            int64_t total_ms = (int64_t)ec * per;
             if (elapsed_ms >= 0 && elapsed_ms < total_ms) {
-                if ((elapsed_ms % 180LL) < 90LL) {
-                    r = 255; g = 255; b = 255;
+                if ((elapsed_ms % per) < (per / 2)) {
+                    r = s_ev_r; g = s_ev_g; b = s_ev_b;
                 }
                 led_write_rgb(r, g, b);
-                vTaskDelay(pdMS_TO_TICKS(30));
+                vTaskDelay(pdMS_TO_TICKS(25));
                 continue;
             }
-            s_blink_count = 0;
+            s_ev_count = 0;
         }
 
         if (now_us < s_flash_until_us) {
@@ -111,32 +130,22 @@ static void status_led_task(void *arg)
                 case LED_PAT_BOOT:
                     r = 40; g = 40; b = 60;
                     break;
-                case LED_PAT_IDLE:
-                    r = 45; g = 45; b = 45;
+                case LED_PAT_OFFLINE_READY:
+                    r = 65; g = 65; b = 65; /* Dim white solid */
                     break;
-                case LED_PAT_READY:
-                    r = 0; g = 220; b = 20;
+                case LED_PAT_ONLINE_READY:
+                    r = 0; g = 180; b = 20; /* Green solid */
                     break;
-                case LED_PAT_SCANNING: {
-                    bool on = ((tick / 3U) % 2U) == 0U; /* ~150ms blue blink */
-                    if (on) { r = 20; g = 110; b = 255; }
-                    break;
-                }
-                case LED_PAT_UPLOADING: {
-                    bool on = ((tick / 2U) % 2U) == 0U; /* ~100ms violet blink */
-                    if (on) { r = 180; g = 40; b = 255; }
-                    break;
-                }
-                case LED_PAT_SERVER_WARN: {
-                    /* Double amber blink every 2.0s (40 ticks) */
-                    uint32_t p = tick % 40U;
-                    if (p < 3U || (p >= 6U && p < 9U)) {
-                        r = 255; g = 160; b = 0;
-                    }
+                case LED_PAT_BUSY: {
+                    /* Smooth blue breathing (~1.4s period): scanning or uploading — do not power off */
+                    uint32_t phase = tick % 28U;
+                    uint32_t tri = (phase < 14U) ? phase : (28U - phase);
+                    uint8_t v = (uint8_t)(45U + tri * 15U);
+                    r = 0; g = (uint8_t)(v * 0.42f); b = v;
                     break;
                 }
                 case LED_PAT_ADMIN_AP: {
-                    /* Smooth purple pulse (~2s period) — distinct from amber server warn */
+                    /* Smooth purple pulse (~2s period) */
                     uint32_t phase = tick % 40U;
                     uint32_t tri = (phase < 20U) ? phase : (40U - phase);
                     uint8_t v = (uint8_t)(25U + tri * 11U);
@@ -151,12 +160,22 @@ static void status_led_task(void *arg)
                     }
                     break;
                 }
-                case LED_PAT_IDLE_REMIND: {
-                    /* Slow warm amber-white beacon every 4s (80 ticks) */
-                    uint32_t p = tick % 80U;
-                    if (p < 2U || (p >= 5U && p < 7U)) {
-                        r = 255; g = 140; b = 20;
-                    }
+                case LED_PAT_IDLE_REMIND_ONLINE: {
+                    /* Calm green <-> white breathing (~4s period, 80 ticks) */
+                    uint32_t phase = tick % 80U;
+                    uint32_t tri = (phase < 40U) ? phase : (80U - phase); /* 0..40 */
+                    uint8_t w = (uint8_t)((tri * 90U) / 40U);
+                    r = w;
+                    g = (uint8_t)(160U - (tri * 70U) / 40U);
+                    b = (uint8_t)(15U + (tri * 75U) / 40U);
+                    break;
+                }
+                case LED_PAT_IDLE_REMIND_OFFLINE: {
+                    /* Calm dim white breathing (~4s period, 80 ticks) */
+                    uint32_t phase = tick % 80U;
+                    uint32_t tri = (phase < 40U) ? phase : (80U - phase);
+                    uint8_t v = (uint8_t)(10U + (tri * 70U) / 40U);
+                    r = v; g = v; b = v;
                     break;
                 }
                 case LED_PAT_BOOT_HOLD_AP: {
@@ -220,10 +239,21 @@ void status_led_set_pattern(led_pattern_t pat)
 
 void status_led_flash_result(bool ok)
 {
-    s_flash_r = ok ? 0 : 255;
-    s_flash_g = ok ? 255 : 0;
-    s_flash_b = 0;
-    s_flash_until_us = esp_timer_get_time() + (ok ? 1500000LL : 3000000LL);
+    if (ok) {
+        start_event_blink(0, 255, 40, 3, 140);
+    } else {
+        start_event_blink(255, 0, 0, 3, 180);
+    }
+}
+
+void status_led_flash_clamped(void)
+{
+    start_event_blink(20, 120, 255, 2, 180);
+}
+
+void status_led_flash_removed(void)
+{
+    start_event_blink(255, 200, 0, 1, 220);
 }
 
 void status_led_flash_warn(void)
@@ -244,8 +274,5 @@ void status_led_pulse_white(void)
 
 void status_led_blink_clicks(uint8_t count)
 {
-    if (count == 0) return;
-    if (count > 5) count = 5;
-    s_blink_start_us = esp_timer_get_time();
-    s_blink_count = count;
+    start_event_blink(255, 255, 255, count, 180);
 }

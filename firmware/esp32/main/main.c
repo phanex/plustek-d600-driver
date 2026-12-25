@@ -65,7 +65,6 @@ static volatile bool s_active_upload = false;
 static volatile bool s_active_stream = false;
 static volatile int64_t s_last_activity_us = 0;
 static volatile bool s_admin_ondemand = false;
-static volatile bool s_probe_now = false;
 static volatile bool s_boot_double_req = false;
 
 static void touch_activity(void)
@@ -586,18 +585,16 @@ static void supervisor_task(void *arg)
             }
         }
 
-        /* 3. Periodic lightweight server health probe (every 20s while idle) */
+        /* 3. Periodic lightweight keep-alive server probe (every 25s while idle) */
         xSemaphoreTake(s_st_mux, portMAX_DELAY);
         scanner_state_t st = s_st.state;
         bool usb_ok = s_st.usb_connected;
-        bool last_err_bad = (s_st.last_err != ESP_OK && s_st.last_blocks > 0);
         xSemaphoreGive(s_st_mux);
 
         bool busy = (st == SCANNER_STATE_BITING || st == SCANNER_STATE_SCANNING ||
                      st == SCANNER_STATE_UPLOADING || st == SCANNER_STATE_EJECTING);
         if (!busy && wst.sta_connected &&
-            (s_probe_now || last_probe_us == 0 || (now_us - last_probe_us) >= 20000000LL)) {
-            s_probe_now = false;
+            (last_probe_us == 0 || (now_us - last_probe_us) >= 25000000LL)) {
             last_probe_us = now_us;
             uploader_probe_health();
         }
@@ -620,25 +617,21 @@ static void supervisor_task(void *arg)
         s_st.idle_reminded = idle_reminded;
         xSemaphoreGive(s_st_mux);
 
-        led_pattern_t pat = LED_PAT_IDLE;
+        led_pattern_t pat = LED_PAT_OFFLINE_READY;
         if (boot_hold_reset) {
             pat = LED_PAT_BOOT_HOLD_RESET;
         } else if (boot_hold_ap) {
             pat = LED_PAT_BOOT_HOLD_AP;
-        } else if (st == SCANNER_STATE_UPLOADING) {
-            pat = LED_PAT_UPLOADING;
         } else if (busy) {
-            pat = LED_PAT_SCANNING;
-        } else if (wst.ap_active || (cfg && cfg->outbound_only && s_admin_ondemand)) {
+            pat = LED_PAT_BUSY;
+        } else if (wst.ap_active) {
             pat = LED_PAT_ADMIN_AP;
-        } else if (!usb_ok || !wst.sta_connected || st == SCANNER_STATE_ERROR || last_err_bad) {
+        } else if (!usb_ok || !wst.sta_connected || st == SCANNER_STATE_ERROR) {
             pat = LED_PAT_ERROR;
-        } else if (!srv_ok) {
-            pat = LED_PAT_SERVER_WARN;
-        } else if (st == SCANNER_STATE_PAPER_CLAMPED) {
-            pat = LED_PAT_READY;
         } else if (idle_reminded) {
-            pat = LED_PAT_IDLE_REMIND;
+            pat = srv_ok ? LED_PAT_IDLE_REMIND_ONLINE : LED_PAT_IDLE_REMIND_OFFLINE;
+        } else if (srv_ok) {
+            pat = LED_PAT_ONLINE_READY;
         }
         status_led_set_pattern(pat);
 
@@ -795,7 +788,7 @@ void app_main(void)
                 set_state_detail(SCANNER_STATE_BITING, "Feeding rollers");
                 if (gl843_execute_bite() == ESP_OK) {
                     set_ready_state(true);
-                    s_probe_now = true;
+                    status_led_flash_clamped();
                     click_count = 0;
                 } else {
                     gl843_safe_stop();
@@ -806,6 +799,7 @@ void app_main(void)
             }
             if (prev_paper && !paper && cur_st == SCANNER_STATE_PAPER_CLAMPED) {
                 set_ready_state(false);
+                status_led_flash_removed();
                 click_count = 0;
             }
             prev_paper = paper;

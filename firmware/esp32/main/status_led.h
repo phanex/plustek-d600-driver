@@ -1,5 +1,7 @@
 /*
- * status_led.h — Practical WS2812/GPIO status LED feedback for Plustek D600 appliance.
+ * status_led.h — Clean WS2812/GPIO status LED feedback for Plustek D600 appliance.
+ *
+ * Principle: solid/breathing colors show steady state; short blinks show one-shot events.
  */
 
 #ifndef STATUS_LED_H
@@ -15,24 +17,25 @@ extern "C" {
 
 typedef enum {
     LED_PAT_BOOT = 0,
-    LED_PAT_IDLE,            /* USB + Wi-Fi OK, waiting for paper (dim white) */
-    LED_PAT_READY,           /* Paper clamped + server OK (solid green) */
-    LED_PAT_SCANNING,        /* Biting / Scanning / Ejecting (fast blue blink) */
-    LED_PAT_UPLOADING,       /* Uploading stream to server (fast violet blink) */
-    LED_PAT_SERVER_WARN,     /* USB + Wi-Fi OK, server unreachable (double amber blink) */
-    LED_PAT_ADMIN_AP,        /* Admin Web UI / SoftAP active (smooth purple pulse) */
-    LED_PAT_ERROR,           /* USB disconnected, Wi-Fi down, or scan error (double red blink) */
-    LED_PAT_IDLE_REMIND,     /* Idle timeout reached: remind user to power off */
-    LED_PAT_BOOT_HOLD_AP,    /* Holding BOOT 3..10 s: release to open Admin AP */
-    LED_PAT_BOOT_HOLD_RESET, /* Holding BOOT >= 10 s: factory reset imminent */
+    LED_PAT_OFFLINE_READY,        /* USB + Wi-Fi OK, server unreachable (dim white solid) */
+    LED_PAT_ONLINE_READY,         /* USB + Wi-Fi + server OK (green solid) */
+    LED_PAT_BUSY,                 /* Scanning / ejecting / uploading (smooth blue pulse — do not power off) */
+    LED_PAT_ADMIN_AP,             /* Setup AP active (smooth purple pulse) */
+    LED_PAT_ERROR,                /* USB disconnected, Wi-Fi lost, or hardware error (double red blink) */
+    LED_PAT_IDLE_REMIND_ONLINE,   /* Idle reminder, server online (calm green <-> white breathing) */
+    LED_PAT_IDLE_REMIND_OFFLINE,  /* Idle reminder, server offline (calm white breathing) */
+    LED_PAT_BOOT_HOLD_AP,         /* Holding BOOT 3..10 s (fast purple blink) */
+    LED_PAT_BOOT_HOLD_RESET,      /* Holding BOOT >= 10 s (rapid red blink) */
 } led_pattern_t;
 
 esp_err_t status_led_init(void);
 void status_led_set_pattern(led_pattern_t pat);
-void status_led_flash_result(bool ok);
-void status_led_flash_warn(void);
-void status_led_pulse_white(void);
-void status_led_blink_clicks(uint8_t count);
+void status_led_flash_result(bool ok);      /* OK: 3x fast green; Fail: 3x fast red */
+void status_led_flash_clamped(void);        /* Paper clamped: 2x short blue */
+void status_led_flash_removed(void);        /* Paper removed: 1x short yellow */
+void status_led_flash_warn(void);           /* Ignored action (no paper): short amber */
+void status_led_pulse_white(void);          /* Immediate click acknowledgement */
+void status_led_blink_clicks(uint8_t count);/* Confirmed 1/2/3x gesture count */
 
 #ifdef __cplusplus
 }

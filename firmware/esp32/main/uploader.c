@@ -1,5 +1,5 @@
 /*
- * uploader.c — Core-1 chunked HTTP/HTTPS uploader using esp_http_client + mbedTLS.
+ * uploader.c — Core-1 chunked HTTP/HTTPS uploader with persistent keep-alive TLS client.
  */
 
 #include "uploader.h"
@@ -24,6 +24,12 @@ static const char *TAG = "uploader";
 
 static SemaphoreHandle_t s_start_sem = NULL;
 static SemaphoreHandle_t s_done_sem = NULL;
+static SemaphoreHandle_t s_cli_mux = NULL;
+
+static esp_http_client_handle_t s_client = NULL;
+static char s_cli_url[288] = {0};
+static bool s_cli_skip_verify = false;
+
 static volatile gl843_scan_mode_t s_mode = GL843_MODE_SIMPLEX_300_COLOR;
 static volatile scan_side_t s_side = SCAN_SIDE_FRONT;
 static volatile scan_color_t s_color = SCAN_COLOR_RGB;
@@ -43,26 +49,71 @@ static void build_upload_url(char *dst, size_t dst_sz, const char *raw)
     }
 }
 
-static void configure_http_client(esp_http_client_config_t *hcfg, const char *url,
-                                  const app_config_t *cfg, esp_http_client_method_t method)
+static void reset_client_locked(void)
 {
-    memset(hcfg, 0, sizeof(*hcfg));
-    hcfg->url = url;
-    hcfg->method = method;
-    hcfg->timeout_ms = 15000;
-    hcfg->buffer_size = 4096;
-    hcfg->buffer_size_tx = 4096;
-    hcfg->keep_alive_enable = true;
-    hcfg->keep_alive_idle = 15;
-    hcfg->keep_alive_interval = 5;
-    hcfg->keep_alive_count = 3;
+    if (s_client) {
+        esp_http_client_close(s_client);
+        esp_http_client_cleanup(s_client);
+        s_client = NULL;
+    }
+    s_cli_url[0] = '\0';
+}
+
+static esp_http_client_handle_t ensure_client_locked(const char *url, const app_config_t *cfg)
+{
+    if (s_client &&
+        strcmp(s_cli_url, url) == 0 &&
+        s_cli_skip_verify == cfg->tls_skip_verify) {
+        return s_client;
+    }
+    reset_client_locked();
+
+    esp_http_client_config_t hcfg = {0};
+    hcfg.url = url;
+    hcfg.method = HTTP_METHOD_GET;
+    hcfg.timeout_ms = 15000;
+    hcfg.buffer_size = 4096;
+    hcfg.buffer_size_tx = 16384; /* 4x larger TX buffer for fast TLS streaming */
+    hcfg.keep_alive_enable = true;
+    hcfg.keep_alive_idle = 15;
+    hcfg.keep_alive_interval = 5;
+    hcfg.keep_alive_count = 3;
 
     if (strncmp(url, "https://", 8) == 0) {
         if (cfg->tls_skip_verify) {
-            hcfg->skip_cert_common_name_check = true;
+            hcfg.skip_cert_common_name_check = true;
         } else {
-            hcfg->crt_bundle_attach = esp_crt_bundle_attach;
+            hcfg.crt_bundle_attach = esp_crt_bundle_attach;
         }
+    }
+
+    s_client = esp_http_client_init(&hcfg);
+    if (s_client) {
+        snprintf(s_cli_url, sizeof(s_cli_url), "%s", url);
+        s_cli_skip_verify = cfg->tls_skip_verify;
+    }
+    return s_client;
+}
+
+static void clear_post_headers_locked(esp_http_client_handle_t client)
+{
+    esp_http_client_delete_header(client, "Content-Type");
+    esp_http_client_delete_header(client, "X-D600-Side");
+    esp_http_client_delete_header(client, "X-D600-Color");
+    esp_http_client_delete_header(client, "X-D600-Mode");
+    esp_http_client_delete_header(client, "X-D600-Mode-Id");
+    esp_http_client_delete_header(client, "X-D600-Pix-Len");
+    esp_http_client_delete_header(client, "X-D600-St-Len");
+    esp_http_client_delete_header(client, "X-D600-Duplex");
+    esp_http_client_delete_header(client, "X-D600-DPI");
+}
+
+static void apply_auth_header_locked(esp_http_client_handle_t client, const app_config_t *cfg)
+{
+    if (cfg->auth_header[0] != '\0' && cfg->auth_token[0] != '\0') {
+        esp_http_client_set_header(client, cfg->auth_header, cfg->auth_token);
+    } else if (cfg->auth_header[0] != '\0') {
+        esp_http_client_delete_header(client, cfg->auth_header);
     }
 }
 
@@ -89,6 +140,14 @@ static esp_err_t write_http_chunk(esp_http_client_handle_t client, const uint8_t
     return ESP_OK;
 }
 
+static void drain_response_locked(esp_http_client_handle_t client)
+{
+    char tmp[256];
+    while (esp_http_client_read(client, tmp, sizeof(tmp)) > 0) {
+        /* Drain body so HTTP/1.1 keep-alive connection stays clean */
+    }
+}
+
 static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t color)
 {
     s_uploading = true;
@@ -102,6 +161,7 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
         free(chunk);
         s_res.err = ESP_ERR_NO_MEM;
         snprintf(s_res.msg, sizeof(s_res.msg), "Upload OOM");
+        s_uploading = false;
         return;
     }
     app_config_get(cfg);
@@ -114,53 +174,59 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
         snprintf(s_res.msg, sizeof(s_res.msg), "Saved locally (no server URL configured)");
         free(cfg);
         free(chunk);
+        s_uploading = false;
         return;
     }
 
     const gl843_mode_profile_t *prof = gl843_get_mode_profile(mode);
     char url_buf[288];
     build_upload_url(url_buf, sizeof(url_buf), cfg->upload_url);
-    esp_http_client_config_t hcfg;
-    configure_http_client(&hcfg, url_buf, cfg, HTTP_METHOD_POST);
 
-    esp_http_client_handle_t client = esp_http_client_init(&hcfg);
-    if (!client) {
-        s_res.err = ESP_FAIL;
-        snprintf(s_res.msg, sizeof(s_res.msg), "HTTP client init failed");
-        free(cfg);
-        free(chunk);
-        return;
+    xSemaphoreTake(s_cli_mux, portMAX_DELAY);
+
+    esp_err_t err = ESP_FAIL;
+    esp_http_client_handle_t client = NULL;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        client = ensure_client_locked(url_buf, cfg);
+        if (!client) break;
+
+        esp_http_client_set_method(client, HTTP_METHOD_POST);
+        esp_http_client_set_timeout_ms(client, 15000);
+        esp_http_client_set_header(client, "Content-Type", "application/octet-stream");
+        esp_http_client_set_header(client, "X-D600-Side", app_config_side_str(side));
+        esp_http_client_set_header(client, "X-D600-Color", app_config_color_str(color));
+        if (prof) {
+            char num[16];
+            esp_http_client_set_header(client, "X-D600-Mode", prof->name);
+            snprintf(num, sizeof(num), "%d", (int)mode);
+            esp_http_client_set_header(client, "X-D600-Mode-Id", num);
+            snprintf(num, sizeof(num), "%" PRIu32, prof->pix_len);
+            esp_http_client_set_header(client, "X-D600-Pix-Len", num);
+            snprintf(num, sizeof(num), "%u", prof->st_len);
+            esp_http_client_set_header(client, "X-D600-St-Len", num);
+            esp_http_client_set_header(client, "X-D600-Duplex", prof->is_duplex ? "1" : "0");
+            esp_http_client_set_header(client, "X-D600-DPI", prof->is_600dpi ? "600" : "300");
+        }
+        apply_auth_header_locked(client, cfg);
+
+        if (attempt == 0) {
+            ESP_LOGI(TAG, "Opening chunked upload to %s (side=%s, color=%s, warm=%d)...",
+                     url_buf, app_config_side_str(side), app_config_color_str(color), s_server_ok);
+        } else {
+            ESP_LOGW(TAG, "Retrying upload on fresh connection...");
+        }
+        err = esp_http_client_open(client, -1);
+        if (err == ESP_OK) break;
+        reset_client_locked();
     }
 
-    esp_http_client_set_header(client, "Content-Type", "application/octet-stream");
-    esp_http_client_set_header(client, "X-D600-Side", app_config_side_str(side));
-    esp_http_client_set_header(client, "X-D600-Color", app_config_color_str(color));
-    if (prof) {
-        char num[16];
-        esp_http_client_set_header(client, "X-D600-Mode", prof->name);
-        snprintf(num, sizeof(num), "%d", (int)mode);
-        esp_http_client_set_header(client, "X-D600-Mode-Id", num);
-        snprintf(num, sizeof(num), "%" PRIu32, prof->pix_len);
-        esp_http_client_set_header(client, "X-D600-Pix-Len", num);
-        snprintf(num, sizeof(num), "%u", prof->st_len);
-        esp_http_client_set_header(client, "X-D600-St-Len", num);
-        esp_http_client_set_header(client, "X-D600-Duplex", prof->is_duplex ? "1" : "0");
-        esp_http_client_set_header(client, "X-D600-DPI", prof->is_600dpi ? "600" : "300");
-    }
-    if (cfg->auth_header[0] != '\0' && cfg->auth_token[0] != '\0') {
-        esp_http_client_set_header(client, cfg->auth_header, cfg->auth_token);
-    }
-
-    ESP_LOGI(TAG, "Opening chunked upload to %s (side=%s, color=%s)...",
-             url_buf, app_config_side_str(side), app_config_color_str(color));
-    esp_err_t err = esp_http_client_open(client, -1);
-    if (err != ESP_OK) {
+    if (err != ESP_OK || !client) {
         s_server_ok = false;
-        s_res.err = err;
-        snprintf(s_res.msg, sizeof(s_res.msg), "Connection failed: %s", esp_err_to_name(err));
+        s_res.err = (err != ESP_OK) ? err : ESP_FAIL;
+        snprintf(s_res.msg, sizeof(s_res.msg), "Connection failed: %s", esp_err_to_name(s_res.err));
         ESP_LOGE(TAG, "%s", s_res.msg);
         ring_stream_abort();
-        esp_http_client_cleanup(client);
+        xSemaphoreGive(s_cli_mux);
         free(cfg);
         free(chunk);
         s_uploading = false;
@@ -195,24 +261,29 @@ static void run_upload(gl843_scan_mode_t mode, scan_side_t side, scan_color_t co
     if (s_res.err == ESP_OK) {
         esp_http_client_fetch_headers(client);
         s_res.http_status = esp_http_client_get_status_code(client);
+        drain_response_locked(client);
+        clear_post_headers_locked(client);
         if (s_res.http_status >= 200 && s_res.http_status < 300) {
             s_server_ok = true;
             snprintf(s_res.msg, sizeof(s_res.msg), "Sent %u KB (HTTP %d)",
                      (unsigned)(s_res.bytes_sent / 1024U), s_res.http_status);
             ESP_LOGI(TAG, "%s", s_res.msg);
         } else {
-            s_server_ok = (s_res.http_status > 0 && s_res.http_status < 500);
+            s_server_ok = false;
             s_res.err = ESP_FAIL;
             snprintf(s_res.msg, sizeof(s_res.msg), "Server error: HTTP %d", s_res.http_status);
             ESP_LOGE(TAG, "%s", s_res.msg);
+            if (s_res.http_status == 0) {
+                reset_client_locked();
+            }
         }
     } else {
         s_server_ok = false;
+        reset_client_locked();
         ESP_LOGE(TAG, "%s", s_res.msg);
     }
 
-    esp_http_client_close(client);
-    esp_http_client_cleanup(client);
+    xSemaphoreGive(s_cli_mux);
     free(cfg);
     free(chunk);
     s_uploading = false;
@@ -232,7 +303,8 @@ esp_err_t uploader_init(void)
 {
     s_start_sem = xSemaphoreCreateBinary();
     s_done_sem = xSemaphoreCreateBinary();
-    if (!s_start_sem || !s_done_sem) return ESP_ERR_NO_MEM;
+    s_cli_mux = xSemaphoreCreateMutex();
+    if (!s_start_sem || !s_done_sem || !s_cli_mux) return ESP_ERR_NO_MEM;
     xTaskCreatePinnedToCore(uploader_task, "uploader", 8192, NULL, 4, NULL, 1);
     return ESP_OK;
 }
@@ -274,24 +346,35 @@ esp_err_t uploader_test_connection(int *out_http_status, char *out_msg, size_t m
 
     char url_buf[288];
     build_upload_url(url_buf, sizeof(url_buf), cfg->upload_url);
-    esp_http_client_config_t hcfg;
-    configure_http_client(&hcfg, url_buf, cfg, HTTP_METHOD_GET);
-    hcfg.timeout_ms = 8000;
 
-    esp_http_client_handle_t client = esp_http_client_init(&hcfg);
-    if (!client) {
+    if (xSemaphoreTake(s_cli_mux, pdMS_TO_TICKS(500)) != pdTRUE) {
         free(cfg);
-        if (out_msg) snprintf(out_msg, msg_len, "Invalid URL or HTTP init failed");
-        return ESP_FAIL;
-    }
-    if (cfg->auth_header[0] != '\0' && cfg->auth_token[0] != '\0') {
-        esp_http_client_set_header(client, cfg->auth_header, cfg->auth_token);
+        if (out_msg) snprintf(out_msg, msg_len, "Uploader busy");
+        return ESP_ERR_TIMEOUT;
     }
 
-    esp_err_t err = esp_http_client_perform(client);
-    int code = (err == ESP_OK) ? esp_http_client_get_status_code(client) : 0;
+    esp_err_t err = ESP_FAIL;
+    int code = 0;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        esp_http_client_handle_t client = ensure_client_locked(url_buf, cfg);
+        if (!client) break;
+
+        clear_post_headers_locked(client);
+        esp_http_client_set_method(client, HTTP_METHOD_GET);
+        esp_http_client_set_timeout_ms(client, 8000);
+        apply_auth_header_locked(client, cfg);
+
+        err = esp_http_client_perform(client);
+        if (err == ESP_OK) {
+            code = esp_http_client_get_status_code(client);
+            break;
+        }
+        reset_client_locked();
+    }
+
+    xSemaphoreGive(s_cli_mux);
+
     if (out_http_status) *out_http_status = code;
-
     if (err == ESP_OK) {
         bool ok = (code >= 200 && code < 400);
         s_server_ok = ok;
@@ -301,7 +384,6 @@ esp_err_t uploader_test_connection(int *out_http_status, char *out_msg, size_t m
         if (out_msg) snprintf(out_msg, msg_len, "Failed: %s", esp_err_to_name(err));
     }
 
-    esp_http_client_cleanup(client);
     free(cfg);
     return err;
 }
