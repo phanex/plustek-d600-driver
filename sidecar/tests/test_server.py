@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import time
+import zlib
 from pathlib import Path
 
 import cv2
@@ -95,3 +96,49 @@ def test_upload_auth_empty_and_atomic_zero_retention(tmp_path: Path):
         # Zero leftover temp or raw files anywhere
         assert [p.name for p in cfg.consume_dir.iterdir()] == [f"{job_id}.pdf"]
         assert [p.name for p in tmp_path.iterdir()] == ["consume"]
+
+
+def test_upload_deflate_compressed_stream(tmp_path: Path):
+    cfg = SidecarConfig(
+        consume_dir=tmp_path / "consume",
+        auth_header="Authorization",
+        auth_token="secret-token-hex",
+        default_profile="auto",
+    )
+    app = create_app(cfg)
+    raw = _make_gray_receipt_bin()
+    comp = zlib.compress(raw, level=1)
+    assert len(comp) < len(raw)
+
+    with TestClient(app) as client:
+        auth = {"Authorization": "secret-token-hex"}
+        # Reject corrupt deflate
+        r_bad = client.post("/upload", content=b"not-zlib", headers={**auth, "Content-Encoding": "deflate"})
+        assert r_bad.status_code == 400
+        # Reject unsupported encoding
+        r_unsup = client.post("/upload", content=raw, headers={**auth, "Content-Encoding": "br"})
+        assert r_unsup.status_code == 415
+        # Valid deflate stream decodes byte-for-byte into cropped PDF
+        r_ok = client.post(
+            "/upload",
+            content=comp,
+            headers={
+                **auth,
+                "Content-Encoding": "deflate",
+                "X-D600-Mode-Id": "3",
+                "X-D600-Side": "front",
+                "X-D600-Color": "gray",
+                "X-D600-DPI": "300",
+            },
+        )
+        assert r_ok.status_code == 200
+        data = r_ok.json()
+        assert data["bytes"] == len(raw)
+        assert data["wire_bytes"] == len(comp)
+        pdf_path = cfg.consume_dir / f"{data['job_id']}.pdf"
+        for _ in range(100):
+            if pdf_path.exists():
+                break
+            time.sleep(0.05)
+        assert pdf_path.exists()
+        assert pdf_path.read_bytes().startswith(b"%PDF-")

@@ -10,6 +10,7 @@ import logging
 import os
 import sys
 import uuid
+import zlib
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -118,12 +119,42 @@ def create_app(cfg: Optional[SidecarConfig] = None) -> FastAPI:
         if not _authorized(request):
             return Response(status_code=404)
 
+        enc = request.headers.get("Content-Encoding", "").strip().lower()
+        if enc and enc != "deflate":
+            raise HTTPException(status_code=415, detail="unsupported content-encoding")
+
         buf = bytearray()
+        wire_bytes = 0
+        decomp = zlib.decompressobj() if enc == "deflate" else None
         async for chunk in request.stream():
-            if chunk:
+            if not chunk:
+                continue
+            wire_bytes += len(chunk)
+            if wire_bytes > MAX_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="scan exceeds limit")
+            if decomp is not None:
+                try:
+                    piece = decomp.decompress(chunk, max_length=MAX_UPLOAD_BYTES - len(buf) + 1)
+                except zlib.error as exc:
+                    raise HTTPException(status_code=400, detail=f"invalid deflate stream: {exc}")
+                if len(buf) + len(piece) > MAX_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="decompressed scan exceeds limit")
+                buf.extend(piece)
+            else:
                 if len(buf) + len(chunk) > MAX_UPLOAD_BYTES:
                     raise HTTPException(status_code=413, detail="scan exceeds limit")
                 buf.extend(chunk)
+
+        if decomp is not None:
+            try:
+                tail = decomp.flush()
+            except zlib.error as exc:
+                raise HTTPException(status_code=400, detail=f"invalid deflate tail: {exc}")
+            if len(buf) + len(tail) > MAX_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="decompressed scan exceeds limit")
+            buf.extend(tail)
+            if not decomp.eof:
+                raise HTTPException(status_code=400, detail="truncated deflate stream")
 
         if not buf:
             raise HTTPException(status_code=400, detail="empty scan body")
@@ -145,8 +176,12 @@ def create_app(cfg: Optional[SidecarConfig] = None) -> FastAPI:
             }
         )
         await job_queue.put((job_id, bytes(buf), meta))
-        log.info("Accepted %s (%d B) -> queued", job_id, len(buf))
-        return {"ok": True, "job_id": job_id, "bytes": len(buf)}
+        if enc == "deflate":
+            ratio = (wire_bytes * 100.0) / max(len(buf), 1)
+            log.info("Accepted %s (wire=%d B, raw=%d B, %.1f%% deflate) -> queued", job_id, wire_bytes, len(buf), ratio)
+        else:
+            log.info("Accepted %s (%d B) -> queued", job_id, len(buf))
+        return {"ok": True, "job_id": job_id, "bytes": len(buf), "wire_bytes": wire_bytes}
 
     return app
 
