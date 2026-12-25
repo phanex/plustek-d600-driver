@@ -9,53 +9,58 @@
    variant A (light theme in firmware); only the palette differs. */
 :root{--bg:#26282a;--card:#313335;--bd:#4a4d4f;--tx:#e8e9ea;--mut:#a7abad;--pri:#2e86ab;--prih:#25708f;--ok:#4caf6d;--err:#e06c64;}
 *{box-sizing:border-box}
-body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx);margin:0;padding:16px;font-size:14px}
-.app{max-width:860px;margin:0 auto;display:grid;gap:12px}
-.preview-note{border:1px dashed var(--bd);border-radius:4px;padding:8px 12px;color:var(--mut);font-size:.85rem}
-.hdr{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:2px 0}
-.hdr h1{margin:0;font-size:1.05rem;font-weight:600}
-.hdr-r{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.pill{font-size:.85rem;color:var(--mut);white-space:nowrap}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx);margin:0;padding:10px;font-size:14px}
+.app{max-width:720px;margin:0 auto;display:grid;gap:8px}
+.page-sep{max-width:720px;margin:22px auto 8px;padding:6px 10px;background:#1b1d1e;border:1px solid var(--bd);border-radius:4px;font-weight:600;font-size:.9rem}
+.page-sep:first-of-type{margin-top:10px}
+.preview-note{max-width:720px;margin:0 auto;border:1px dashed var(--bd);border-radius:4px;padding:8px 12px;color:var(--mut);font-size:.85rem}
+.hdr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hdr h1{margin:0;font-size:1rem;font-weight:600;white-space:nowrap}
+.hdr-r{display:flex;gap:10px;align-items:center;margin-left:auto}
+.pill{color:var(--mut);white-space:nowrap}
 .pill::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#7d8285;margin-right:6px}
 .pill.ready::before{background:var(--ok)}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:4px;padding:14px;display:grid;gap:12px}
-.lbl{font-size:.8rem;color:var(--mut);margin-bottom:4px;display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:4px;padding:10px;display:grid;gap:8px}
+.lbl{font-size:.8rem;color:var(--mut);margin-bottom:3px;display:block}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--bd);border-radius:4px;overflow:hidden}
-.seg button{background:#2a2c2e;color:var(--mut);border:0;border-left:1px solid var(--bd);padding:7px 6px;font-size:.85rem;cursor:pointer}
+.seg button{background:#2a2c2e;color:var(--mut);border:0;border-left:1px solid var(--bd);height:36px;padding:0 6px;font:inherit;cursor:pointer}
 .seg button:first-child{border-left:0}
 .seg button.act{background:#454a4d;color:var(--tx);font-weight:600}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 @media(max-width:600px){.row2,.row3{grid-template-columns:1fr}}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.btn{border:1px solid var(--bd);border-radius:4px;padding:8px 14px;font-size:.9rem;cursor:pointer;color:var(--tx);background:#3a3d3f;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn{border:1px solid var(--bd);border-radius:4px;height:36px;padding:0 14px;font:inherit;cursor:pointer;color:var(--tx);background:#3a3d3f;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn:hover{background:#44484a}
 .btn.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
 .btn.pri:hover{background:var(--prih)}
 .btn.err{color:var(--err);border-color:#6e4542;background:transparent}
-.btn.sm{padding:5px 10px;font-size:.83rem}
+.btn.sm{padding:0 10px}
 .grow{flex:1}
-input,select{width:100%;background:#2a2c2e;color:var(--tx);border:1px solid var(--bd);border-radius:4px;padding:7px 9px;font-size:.88rem}
-.chk{display:flex;align-items:center;gap:7px;font-size:.88rem;cursor:pointer;user-select:none}
-.chk input{width:auto}
+input,select{width:100%;height:36px;background:#2a2c2e;color:var(--tx);border:1px solid var(--bd);border-radius:4px;padding:0 9px;font:inherit}
+input[type=file]{padding:6px 9px}
+.chk{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
+.chk input{width:auto;height:auto}
 .sub{font-size:.8rem;color:var(--mut)}
-.note{font-size:.85rem;min-height:1.1em;color:var(--ok)}
-.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
-.cwrap{padding:0;background:transparent;border:0;display:flex;justify-content:center;align-items:flex-start;overflow:auto;max-height:70vh}
-.fake-page{background:#f5f5f2;color:#222;width:300px;height:640px;padding:18px;font-size:.8rem;line-height:1.9}
+.note{font-size:.85rem;color:var(--ok)}
+.note:empty{display:none}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px}
+.cwrap{padding:0;background:transparent;border:0;display:flex;justify-content:center;align-items:flex-start;overflow:auto;max-height:60vh}
+.fake-page{background:#f5f5f2;color:#222;width:280px;height:520px;padding:16px;font-size:.8rem;line-height:1.9}
 .actbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.actbar select{width:auto}
-.sec-h{font-size:.85rem;font-weight:600;border-bottom:1px solid var(--bd);padding-bottom:5px;margin:0}
+.actbar select{width:auto;margin-left:auto}
+.sec-h{font-size:.85rem;font-weight:600;border-bottom:1px solid var(--bd);padding-bottom:4px;margin:0}
 .hint{font-size:.8rem;color:var(--mut);margin:0}
-.danger{border-top:1px solid #6e4542;padding-top:12px;display:grid;gap:8px}
+.danger{border-top:1px solid #6e4542;padding-top:8px;display:grid;gap:8px}
 </style>
 </head>
 <body>
-<div class="app">
-<div class="preview-note">Preview of UI variant B (dark graphite). Same structure and labels as variant A in the firmware; all data below is fake.</div>
+<div class="preview-note">Preview of UI variant B (dark graphite). Same structure and labels as variant A in the firmware; all data below is fake. The scan page and the settings page are two separate pages in the firmware — shown one after another here only for preview.</div>
 
+<div class="page-sep">Preview: Scan page (/)</div>
+<div class="app">
 <div class="hdr">
-  <div><h1>Plustek D600</h1><div class="sub">192.168.0.134 · v1.0.0</div></div>
+  <h1>Plustek D600</h1><span class="sub">192.168.0.134 · v1.0.0</span>
   <div class="hdr-r"><span class="pill ready">Ready</span><a class="btn sm" href="#settings">Settings</a></div>
 </div>
 
@@ -78,12 +83,11 @@ input,select{width:100%;background:#2a2c2e;color:var(--tx);border:1px solid var(
     <button class="btn">Scan to server</button>
     <button class="btn">Eject</button>
   </div>
-  <div class="note">Done — 1 page</div>
 </div>
 
 <div class="pgrid">
   <div class="card">
-    <div class="actions" style="justify-content:space-between"><strong>Page 1 — front</strong><span class="sub">1240×3792 px · rot 0°</span></div>
+    <div class="actions" style="justify-content:space-between"><strong>Front</strong><span class="sub">1240×3792 px · rot 0°</span></div>
     <div class="actbar">
       <button class="btn sm">&#8635; 90°</button>
       <select><option>JPEG (92%)</option><option>PNG</option></select>
@@ -98,8 +102,12 @@ input,select{width:100%;background:#2a2c2e;color:var(--tx);border:1px solid var(
   </div>
 </div>
 
-<div class="hdr" id="settings">
-  <div><h1>Settings</h1><div class="sub">Plustek D600</div></div>
+</div>
+
+<div class="page-sep" id="settings">Preview: Settings page (/config)</div>
+<div class="app">
+<div class="hdr">
+  <h1>Settings</h1><span class="sub">Plustek D600</span>
   <div class="hdr-r"><a class="btn sm" href="#">&larr; Scan</a></div>
 </div>
 
